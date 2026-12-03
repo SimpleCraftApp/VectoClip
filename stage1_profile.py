@@ -6,7 +6,7 @@ from time import perf_counter
 
 from fixture import draw_scene
 from stage0 import atomic_json
-from vectoclip.provider import ClipProvider
+from vectoclip.provider import ClipProvider, MODELS
 
 
 def sample(model, images):
@@ -33,6 +33,7 @@ def sample(model, images):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--precision", choices=["fp32", "fp16"], default="fp16")
+    parser.add_argument("--model", choices=MODELS, default="clip")
     parser.add_argument("--batch", type=int, action="append")
     parser.add_argument("--repeats", type=int, default=12)
     parser.add_argument("--output", type=Path, default=Path("runs/hip-profile.json"))
@@ -40,7 +41,7 @@ def main():
     batches = args.batch or [2, 8, 16]
     if not 1 <= args.repeats <= 100 or any(not 1 <= batch <= 32 for batch in batches):
         parser.error("Invalid batch or repeat count")
-    provider = ClipProvider("hip", args.precision, 6)
+    provider = ClipProvider("hip", args.precision, 6, args.model)
     model = provider.load()
     results = []
     for batch in batches:
@@ -51,7 +52,8 @@ def main():
         results.append({"batch": batch, "repeats": args.repeats, "median": {
             label: median(row[label] for row in rows) for label in rows[0]
         }})
-    atomic_json(args.output, {"precision": args.precision, "execution": provider.evidence(),
+    atomic_json(args.output, {"precision": args.precision, "model": provider.signature,
+                              "execution": provider.evidence(),
                               "results": results})
 
 

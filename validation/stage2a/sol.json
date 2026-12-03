@@ -1,0 +1,16 @@
+{
+  "windows": [
+    {"start_s": 25, "end_s": 39, "note": "Cavern establishing reveal before the creature sequence"},
+    {"start_s": 44, "end_s": 66, "note": "Creature entrance, confrontation and magical strike"},
+    {"start_s": 143, "end_s": 185, "note": "Close meeting, sunrise, descent and final reaction"},
+    {"start_s": 190, "end_s": 238, "note": "Credits with decorative art, no plot events"}
+  ],
+  "highlights": [
+    {"start_s": 30, "end_s": 35.5, "category": "cinematic", "note": "The glowing dome is revealed behind silhouetted columns"},
+    {"start_s": 44.5, "end_s": 49.5, "category": "aura", "note": "An imposing creature rises above the character"},
+    {"start_s": 54, "end_s": 60.5, "category": "action", "note": "The character unleashes a magical strike"},
+    {"start_s": 152, "end_s": 155.5, "category": "emotional", "note": "Two blue figures quietly face each other at close range"},
+    {"start_s": 160.5, "end_s": 164, "category": "cinematic", "note": "Sunrise appears behind the planet's horizon"},
+    {"start_s": 176, "end_s": 181.5, "category": "emotional", "note": "The close-up holds as a pale character opens their eyes"}
+  ]
+}

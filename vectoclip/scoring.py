@@ -16,6 +16,48 @@ CATEGORIES = {
     "emotional": ("a quiet emotional moment with a sad character", "a tender embrace or a person crying"),
     "cinematic": ("an epic cinematic landscape or dramatic spectacle", "a breathtaking wide shot with dramatic lighting"),
 }
+ENSEMBLES = {
+    "aura": (
+        ("a dramatic character entrance that draws everyone's attention",
+         "a determined hero stepping out of shadow into a spotlight",
+         "a triumphant character standing tall after winning",
+         "a sudden close-up of a resolute face before a showdown",
+         "a striking reveal of an imposing character"),
+        ("someone entering a room casually", "a person walking to a meeting",
+         "an ordinary talking head looking at the camera", "a character standing idly",
+         "a menu or title card with an illustrated character"),
+    ),
+    "action": (
+        ("a physical struggle between opponents exchanging blows",
+         "a desperate dodge or counterattack during a fight",
+         "a fast chase as someone narrowly escapes",
+         "a decisive scoring play or competitors lunging for a ball",
+         "a decisive battle or victory during a video game"),
+        ("players waiting or warming up during a game", "routine movement through a video game",
+         "a camera moving over a landscape", "people casually walking past each other",
+         "a sports scoreboard or a person watching a match"),
+    ),
+    "emotional": (
+        ("a character holding back tears in a vulnerable reaction",
+         "a quiet moment of grief with a downcast expression",
+         "a gentle touch or embrace as one character comforts another",
+         "a bittersweet goodbye or tender reunion between characters",
+         "a small look of relief after an emotionally difficult moment"),
+        ("a neutral face in an ordinary close-up", "a relaxed interview with two people talking",
+         "a character looking at a shop counter", "a posed smile or portrait",
+         "a routine conversation with no visible change in expression"),
+    ),
+    "cinematic": (
+        ("an epic reveal of a vast world or an immense structure",
+         "a spectacular change in the scene as light and scale are revealed",
+         "a cinematic wide shot of a decisive spectacle",
+         "a striking silhouette at the climax of an unfolding scene",
+         "a dramatic composition with a figure dwarfed by a vast environment"),
+        ("a bright ordinary landscape with nothing happening", "a static stock travel shot",
+         "a game camera slowly panning over familiar scenery", "a title card or credits",
+         "an empty room in ordinary daylight"),
+    ),
+}
 # Visual margins anchor every mode. Positive boosts are gated by a visual
 # match, and category-specific ceilings keep motion and sound subordinate.
 WEIGHTS = {"aura": (0.25, 0.05, 0.07), "action": (0.25, 0.18, 0.12),
@@ -32,9 +74,10 @@ class Category:
     motion: float
     audio: float
     threshold: float
+    budget_share: float = 1.
 
 
-def categories(category, positive=(), negative=(), overrides=None, threshold=None):
+def categories(category, positive=(), negative=(), overrides=None, threshold=None, *, enhanced=False):
     overrides = overrides if overrides is not None else {}
     if not isinstance(overrides, dict) or overrides.keys() - (CATEGORIES.keys() | {"custom"}):
         raise ValueError("Scoring options must be keyed by a known category")
@@ -46,8 +89,11 @@ def categories(category, positive=(), negative=(), overrides=None, threshold=Non
     output = []
     for name in names:
         time, motion, audio = WEIGHTS[name]
-        settings = {"positive": positive or CATEGORIES.get(name), "negative": negative or DEFAULT_NEGATIVE,
-                    "temporal": time, "motion": motion, "audio": audio, "threshold": 0.025}
+        defaults = ENSEMBLES.get(name) if enhanced else None
+        pos, neg = defaults or (CATEGORIES.get(name), DEFAULT_NEGATIVE)
+        settings = {"positive": positive or pos, "negative": negative or neg,
+                    "temporal": time, "motion": motion, "audio": audio,
+                    "threshold": 0.012 if enhanced else 0.025, "budget_share": 1.}
         override = overrides.get(name, {})
         if not isinstance(override, dict) or override.keys() - settings.keys():
             raise ValueError(f"Invalid scoring settings for {name}")
@@ -64,7 +110,7 @@ def categories(category, positive=(), negative=(), overrides=None, threshold=Non
                     any(not isinstance(p, str) or not p.strip() or len(p) > 4096 for p in values)):
                 raise ValueError(f"Provide 1–16 nonempty {label} prompts for {name}")
             settings[label] = tuple(dict.fromkeys(values))
-        for label in ("temporal", "motion", "audio", "threshold"):
+        for label in ("temporal", "motion", "audio", "threshold", "budget_share"):
             value = settings[label]
             lower = -2 if label == "threshold" else 0
             upper = 2 if label == "threshold" else 1
@@ -163,7 +209,8 @@ def score_category(current, neighbors, sound, category, mode):
 
 def overlap(left, right):
     shared = max(0., min(left["end_s"], right["end_s"]) - max(left["start_s"], right["start_s"]))
-    return shared / (max(left["end_s"], right["end_s"]) - min(left["start_s"], right["start_s"]))
+    total = max(left["end_s"], right["end_s"]) - min(left["start_s"], right["start_s"])
+    return shared / total if total > 0 else 0.
 
 
 def rank(connection, job, provider, selected, mode, limit, before, after, check):
@@ -173,7 +220,8 @@ def rank(connection, job, provider, selected, mode, limit, before, after, check)
     connection.execute("CREATE TEMP TABLE IF NOT EXISTS candidate_scores (score REAL, time INTEGER, payload TEXT)")
     connection.execute("DELETE FROM candidate_scores")
     options = {"mode": mode, "limit": limit, "before_s": before, "after_s": after,
-               "categories": [asdict(category) for category in selected], "algorithm": 1}
+               "categories": [{k: v for k, v in asdict(category).items() if k != "budget_share"}
+                              for category in selected], "algorithm": 1}
     with connection:
         source = feature_rows(connection, job_id, provider.signature["dimension"], prompts, texts)
         try:

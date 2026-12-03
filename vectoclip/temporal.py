@@ -22,8 +22,12 @@ def is_cut(delta, residual, age, threshold):
     return age >= 300_000 and delta >= threshold and residual >= threshold * 0.80
 
 
-def sampling_gap(config, motion):
+def sampling_gap(config, motion, delta=0.):
     interval = config["interval_us"]
+    if config.get("sampling_policy") == "ambiguity" and (
+            .55 * config["cut_threshold"] <= delta < config["cut_threshold"] or
+            .025 <= motion < .045):
+        return config["min_interval_us"]
     if motion >= 0.045:
         return max(config["min_interval_us"], interval // 2)
     return interval

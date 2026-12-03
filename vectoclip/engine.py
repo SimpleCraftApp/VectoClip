@@ -9,6 +9,7 @@ import av
 from stage0 import atomic_json, peak_ram
 from .audio import analyze_audio
 from .media import analyze_video, probe, SECOND
+from .retrieval import rank_context
 from .scoring import rank
 from .storage import CacheError, json_string, key, read_checkpoint, resolve
 
@@ -65,7 +66,10 @@ def publish(connection, job, provider, output, ranking, check, report, run, star
     check()
     report("ranking", 0, job["duration"])
     cached = validated_checkpoint(connection, job)
-    options, candidates = rank(connection, job, provider, *ranking, check)
+    if len(ranking) > 5:
+        options, candidates = rank_context(connection, job, provider, *ranking[:5], check, ranking[5])
+    else:
+        options, candidates = rank(connection, job, provider, *ranking, check)
     audio = json.loads(job["audio_info"]) if job["audio_done"] else {"state": "not_analyzed"}
     result = {
         "schema_version": 1, "job_id": job["id"], "source_sha256": job["source"],
@@ -79,6 +83,8 @@ def publish(connection, job, provider, output, ranking, check, report, run, star
         "run": dict(run, ranking_s=perf_counter() - ranking_started,
                     model_setup_s=provider.setup_s, elapsed_s=perf_counter() - start),
     }
+    if options["algorithm"] == 2:
+        result["handoff_version"] = 1
     check()
     # The DB is the authoritative result. An interrupted export leaves a valid
     # result in the DB and the previous external file intact.
@@ -86,10 +92,12 @@ def publish(connection, job, provider, output, ranking, check, report, run, star
     durable.pop("run")
     durable.pop("current_execution")
     durable.pop("peak_process_ram_bytes")
+    stored_at = perf_counter()
     with connection:
         connection.execute("INSERT OR REPLACE INTO results VALUES (?, ?, ?)",
                            (job["id"], key({"search": options, "audio": audio["state"]}), json_string(durable)))
         connection.execute("UPDATE jobs SET state='complete', error=NULL WHERE id=?", (job["id"],))
+    result["run"]["result_storage_s"] = perf_counter() - stored_at
     atomic_json(output, result)
     report("complete", job["duration"], job["duration"], candidates=len(candidates))
     return result
@@ -127,10 +135,10 @@ def analyze(connection, source, config, provider, analyze_sound, ranking, output
             if not job["video_done"]:
                 began = perf_counter()
                 media = probe(source, config["video_stream"])
-                analyze_video(connection, job_id, source, media, config, provider,
-                              check, report, job["checkpoint"])
+                checkpoint_storage_s = analyze_video(connection, job_id, source, media, config,
+                                                     provider, check, report, job["checkpoint"])
                 job = get_job(connection, job_id)
-                run.update(video_s=perf_counter() - began,
+                run.update(video_s=perf_counter() - began, checkpoint_storage_s=checkpoint_storage_s,
                            new_visual_samples=read_checkpoint(job["checkpoint"])["samples"] - samples_before)
             assert_unchanged(source, initial)
             if analyze_sound and not job["audio_done"]:

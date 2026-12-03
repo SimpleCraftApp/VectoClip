@@ -9,10 +9,11 @@ import sys
 
 import av
 
-from stage0 import snapshot
 from .engine import analyze, rerank
+from .handoff import extract
 from .media import SECOND
-from .provider import ClipProvider
+from .provider import ClipProvider, MODELS, model_snapshot, restore_provider
+from .retrieval import Policy
 from .scoring import CATEGORIES, categories
 from .storage import project, read_checkpoint, resolve
 
@@ -41,7 +42,10 @@ def scoring_args(parser):
     parser.add_argument("--prompt", action="append", default=[])
     parser.add_argument("--negative", action="append", default=[])
     parser.add_argument("--weights", type=Path, help="JSON overrides keyed by category")
-    parser.add_argument("--mode", choices=["visual", "temporal", "audio", "full"], default="full")
+    parser.add_argument("--mode", choices=["visual", "temporal", "audio", "full"], default="temporal")
+    parser.add_argument("--retrieval", choices=["stage1", "context"], default="context")
+    parser.add_argument("--budget-percent", type=float, default=100.)
+    parser.add_argument("--quiet-share", type=float, default=.20)
     parser.add_argument("--threshold", type=float)
     parser.add_argument("--top", type=int, default=20)
     parser.add_argument("--before", type=float, default=1.5)
@@ -56,11 +60,13 @@ def parameters():
     commands = parser.add_subparsers(dest="command", required=True)
     ingest = commands.add_parser("analyze", help="Analyze or resume a source and rank results")
     ingest.add_argument("video", type=Path)
+    ingest.add_argument("--model", choices=MODELS, default="clip")
     ingest.add_argument("--backend", choices=["cpu", "hip", "cuda"], default="cpu")
     ingest.add_argument("--precision", choices=["fp32", "fp16"], default="fp32")
     ingest.add_argument("--quality", choices=PRESETS, default="balanced")
     ingest.add_argument("--interval", type=float)
     ingest.add_argument("--minimum-interval", type=float)
+    ingest.add_argument("--sampling-policy", choices=["stage1", "ambiguity"], default="stage1")
     ingest.add_argument("--max-edge", type=int)
     ingest.add_argument("--batch", type=int, default=8)
     ingest.add_argument("--cut-threshold", type=float, default=0.22)
@@ -72,7 +78,15 @@ def parameters():
     scoring_args(search)
     status = commands.add_parser("status", help="List jobs or inspect a specific ID")
     status.add_argument("job", nargs="?")
-    commands.add_parser("download-model", help="Download and verify the pinned CLIP model")
+    download = commands.add_parser("download-model", help="Download and verify a pinned visual model")
+    download.add_argument("--model", choices=MODELS, default="clip")
+    handoff = commands.add_parser("extract", help="Export ordered frames from one candidate context")
+    handoff.add_argument("report", type=Path)
+    handoff.add_argument("candidate")
+    handoff.add_argument("media", type=Path)
+    handoff.add_argument("destination", type=Path)
+    handoff.add_argument("--max-frames", type=int, default=12)
+    handoff.add_argument("--max-edge", type=int, default=512)
     return parser.parse_args()
 
 
@@ -86,15 +100,24 @@ def validated_config(args):
         raise ValueError("Invalid sampling intervals, analysis edge, cut threshold or batch size")
     if args.backend == "cpu" and args.precision == "fp16":
         raise ValueError("Use FP32 for CPU")
-    return {"interval_us": round(interval * SECOND), "min_interval_us": round(minimum * SECOND),
-            "max_edge": edge, "batch": args.batch, "cut_threshold": args.cut_threshold,
-            "video_stream": args.video_stream}
+    config = {"interval_us": round(interval * SECOND), "min_interval_us": round(minimum * SECOND),
+              "max_edge": edge, "batch": args.batch, "cut_threshold": args.cut_threshold,
+              "video_stream": args.video_stream}
+    if args.sampling_policy != "stage1":
+        config["sampling_policy"] = args.sampling_policy
+    return config
 
 
 def main():
     args = parameters()
     if args.command == "download-model":
-        print(snapshot(True)[0])
+        print(model_snapshot(args.model, True)[0])
+        return
+    if args.command == "extract":
+        report = json.loads(args.report.read_text(encoding="utf-8"))
+        result = extract(report, args.candidate, args.media, args.destination,
+                         args.max_frames, args.max_edge, Control().check)
+        print(json.dumps({"frames": len(result["frames"]), "output": str(args.destination)}))
         return
     if args.command == "status":
         with project(args.project, writable=False) as connection:
@@ -111,7 +134,8 @@ def main():
         return
     if not (1 <= args.threads <= 32 and 1 <= args.top <= 500 and
             isfinite(args.before) and 0 <= args.before <= 30 and
-            isfinite(args.after) and 0.1 <= args.after <= 30):
+            isfinite(args.after) and 0.1 <= args.after <= 30 and
+            0 < args.budget_percent <= 100 and 0 <= args.quiet_share <= 1):
         raise ValueError("Invalid ranking window, top count or thread count")
     path = args.project.resolve()
     blocked_paths = [Path(str(path) + suffix) for suffix in ("", "-wal", "-shm", ".lock", "-journal")]
@@ -122,8 +146,14 @@ def main():
     if args.output.resolve() in blocked_paths:
         raise ValueError("Output path overlaps the project or video")
     overrides = json.loads(args.weights.read_text(encoding="utf-8")) if args.weights else None
-    selected = categories(args.category, args.prompt, args.negative, overrides, args.threshold)
+    enhanced = args.retrieval == "context"
+    if not enhanced and args.budget_percent != 100:
+        raise ValueError("Use context retrieval to enforce an engine duration budget")
+    selected = categories(args.category, args.prompt, args.negative, overrides, args.threshold,
+                          enhanced=enhanced)
     ranking = selected, args.mode, args.top, args.before, args.after
+    if enhanced:
+        ranking = (*ranking, Policy(args.budget_percent / 100, args.quiet_share))
     control = Control()
     signal.signal(signal.SIGINT, control.cancel)
     if hasattr(signal, "SIGBREAK"):
@@ -131,12 +161,12 @@ def main():
     try:
         with project(args.project) as connection:
             if args.command == "analyze":
-                provider = ClipProvider(args.backend, args.precision, args.threads)
+                provider = ClipProvider(args.backend, args.precision, args.threads, args.model)
+                analyze_sound = not args.no_audio and args.mode in ("audio", "full")
                 result = analyze(connection, args.video, validated_config(args), provider,
-                                 not args.no_audio, ranking, args.output, control.check, control.report)
+                                 analyze_sound, ranking, args.output, control.check, control.report)
             else:
-                result = rerank(connection, args.job, lambda meta: ClipProvider(
-                    meta["backend"], meta["precision"], args.threads),
+                result = rerank(connection, args.job, lambda meta: restore_provider(meta, args.threads),
                     ranking, args.output, control.check, control.report)
     finally:
         signal.signal(signal.SIGINT, signal.default_int_handler)

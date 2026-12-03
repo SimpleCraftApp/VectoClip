@@ -115,6 +115,8 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=Path("runs/stage1-benchmark"))
     parser.add_argument("--device", action="append", choices=DEVICES)
     parser.add_argument("--profile", action="append", choices=PROFILES)
+    parser.add_argument("--retrieval", choices=["stage1", "context"], default="stage1")
+    parser.add_argument("--mode", choices=["visual", "temporal", "audio", "full"], default="full")
     parser.add_argument("--annotations", type=Path)
     parser.add_argument("--ablations", action="store_true")
     parser.add_argument("--recover-after", type=int)
@@ -135,7 +137,8 @@ def main():
             folder.mkdir()
             project = ["--project", str(folder / "analysis.sqlite3")]
             backend, precision = DEVICES[device]
-            launch = ["analyze", str(args.video), "--backend", backend,
+            launch = ["analyze", str(args.video), "--retrieval", args.retrieval, "--mode", args.mode,
+                      "--backend", backend,
                       "--precision", precision, *PROFILES[profile], *common]
             entry = {"device": device, "profile": profile}
             entry["cold"], data = worker(folder, "cold", project + launch, args.timeout)
@@ -144,7 +147,8 @@ def main():
                 if args.ablations:
                     entry["ablations"] = {}
                     for mode in ("visual", "temporal", "audio", "full"):
-                        cmd = project + ["rank", data["job_id"], "--mode", mode, *common]
+                        cmd = project + ["rank", data["job_id"], "--retrieval", args.retrieval,
+                                         "--mode", mode, *common]
                         measured, result = worker(folder, mode, cmd, args.timeout)
                         if labels and result is not None:
                             measured["accuracy"] = evaluate(result["candidates"], labels)

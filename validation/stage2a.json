@@ -1,0 +1,96 @@
+[
+  {
+    "title": "0 A.D. Gameplay Preview (Winter 2007)",
+    "split": "development",
+    "file": "gameplay.ogv",
+    "annotations": "gameplay.json",
+    "sha256": "1e94ee5bd8355e38317877d21af357edba5195e437574d8eafa76fecb6a605f3",
+    "stage1_source": true
+  },
+  {
+    "title": "Elegy (2012), silent edition",
+    "split": "development",
+    "file": "elegy.webm",
+    "annotations": "elegy.json",
+    "sha256": "ce4044498f9504cbf24b81d6d1aa3b43c0cd7fab46277ea1ebde6b0fc2ac1941",
+    "stage1_source": true
+  },
+  {
+    "title": "Tanuki Musume Ponko (2022), silent edition",
+    "split": "development",
+    "file": "ponko.webm",
+    "annotations": "ponko.json",
+    "sha256": "2518a31682b57094f2d7dd574dd3e25edd3a9dda12e9a5e4adf089014aa2c1fe",
+    "stage1_source": true
+  },
+  {
+    "title": "Tears of Steel (2012)",
+    "split": "calibration",
+    "file": "steel.mov",
+    "annotations": "steel.json",
+    "sha256": "efa9062d9cdb7a338e40ad530dfdf234806743f29ae6a1a136b97ece4e588e8f",
+    "stage1_source": true
+  },
+  {
+    "title": "NSF Diego Garcia hosts basketball game",
+    "split": "heldout",
+    "file": "basketball.mp4",
+    "annotations": "stage2a/basketball.json",
+    "sha256": "c088b575b91791956ec88461d19b7e43f5fa65bfdcd4d32fa005ffc1e5e20c11",
+    "author": "U.S. Navy video by Seaman Latifah Choice",
+    "license": "U.S. government work per Commons, subject to DVIDS terms",
+    "page": "https://www.dvidshub.net/video/989713/nsf-diego-garcia-hosts-basketball-game",
+    "download": "https://d34w7g4gy10iej.cloudfront.net/video/2512/DOD_111431214/DOD_111431214.mp4",
+    "custom": {"prompt": "basketball players jump for the ball, followed by a shot falling through the hoop",
+               "negative": "a basketball player tying shoes or sitting on the bench", "target_category": "action"}
+  },
+  {
+    "title": "Hands (2009)",
+    "split": "heldout",
+    "file": "hands.webm",
+    "annotations": "stage2a/hands.json",
+    "sha256": "e796022b26fd6af1d98a051c1afd627d6ed7f54b00ffadc232836b802f483fd9",
+    "author": "Ramin Mazur",
+    "license": "CC BY 3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Hands_short_film.webm",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/c/c9/Hands_short_film.webm",
+    "custom": {"prompt": "a quiet black-and-white close-up of two hands carefully holding one another",
+               "negative": "an isolated open palm or a hand holding a cigarette", "target_category": "emotional"}
+  },
+  {
+    "title": "Home Movie 98646 Denver",
+    "split": "heldout",
+    "file": "home.webm",
+    "annotations": "stage2a/home.json",
+    "sha256": "172ca06659d8a6a0840dc785427b54505be5990fe8940a38218938108021ed79",
+    "author": "Prelinger Archives",
+    "license": "Public-domain dedication per archive and Commons record",
+    "page": "https://commons.wikimedia.org/wiki/File:Home_Movie_98646_Denver.webm",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/4/43/Home_Movie_98646_Denver.webm"
+  },
+  {
+    "title": "NASA Astronaut Discusses Life In Space with Lowedown On Life Podcast (2025)",
+    "split": "heldout",
+    "file": "podcast.mp4",
+    "annotations": "stage2a/podcast.json",
+    "sha256": "f1f42d788d89c5855d4c3ff6ce2fca70b628c1d0840a89bdde9d32eac8a489c3",
+    "author": "NASA Johnson Space Center",
+    "license": "NASA government video per Commons source annotation",
+    "page": "https://commons.wikimedia.org/wiki/File:NASA_Astronaut_Discusses_Life_In_Space_With_KHQ-TV,_Spokane%E2%80%99s_Lowedown_On_Life_Podcast_%E2%80%93_July_18,_2025_(jsc2025m000132).webm",
+    "download": "https://images-assets.nasa.gov/video/jsc2025m000132_NASA_Astronaut_Discusses_Life_In_Space_With_KHQ-TV_Spokane%E2%80%99s_Lowedown_On_Life_Podcast_250718/jsc2025m000132_NASA_Astronaut_Discusses_Life_In_Space_With_KHQ-TV_Spokane%E2%80%99s_Lowedown_On_Life_Podcast_250718~small.mp4"
+  },
+  {
+    "title": "Sol Levante (2020), Commons 360p VP9 rendition",
+    "split": "heldout",
+    "file": "sol.webm",
+    "annotations": "stage2a/sol.json",
+    "sha256": "1f9898765f105f8d81e8708ab4426360780808e1bc5fc120011fc21bc0c6469c",
+    "author": "Akira Saitoh, Production I.G and Netflix; credit Netflix",
+    "license": "CC BY 4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Sol_Levante.webm",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/transcoded/4/44/Sol_Levante.webm/Sol_Levante.webm.360p.vp9.webm",
+    "custom": {"prompt": "a glowing sunrise emerges behind the dark curvature of a planet",
+               "negative": "blue light filling an abstract frame or golden title text",
+               "target_category": "cinematic", "target_start_s": [160.5]}
+  }
+]
