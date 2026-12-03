@@ -29,12 +29,13 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def snapshot(download):
+def snapshot(download, repository=MODEL, lock=None):
     from huggingface_hub import hf_hub_download, snapshot_download
 
-    checksums = json.loads(Path(__file__).with_name("model-lock.json").read_text(encoding="utf-8"))
+    lock = lock or Path(__file__).with_name("model-lock.json")
+    checksums = json.loads(lock.read_text(encoding="utf-8"))
     path = Path(snapshot_download(
-        MODEL, revision=checksums["revision"], allow_patterns=list(checksums["sha256"]),
+        repository, revision=checksums["revision"], allow_patterns=list(checksums["sha256"]),
         local_files_only=not download, token=False,
     ))
     for name, expected in checksums["sha256"].items():
@@ -42,7 +43,7 @@ def snapshot(download):
         if file.is_file() and digest(file) == expected:
             continue
         if download:
-            refreshed = Path(hf_hub_download(MODEL, name, revision=checksums["revision"],
+            refreshed = Path(hf_hub_download(repository, name, revision=checksums["revision"],
                                              force_download=True, token=False))
             if digest(refreshed) == expected:
                 continue
@@ -95,7 +96,7 @@ def peak_ram():
 
 
 class Clip:
-    def __init__(self, path, backend, precision, prompts):
+    def __init__(self, path, backend, precision, prompts, *, siglip=False):
         import torch
         from transformers import CLIPModel, CLIPProcessor
 
@@ -107,16 +108,28 @@ class Clip:
             torch.cuda.reset_peak_memory_stats()
         self.device = "cpu" if backend == "cpu" else "cuda"
         self.dtype = torch.float16 if precision == "fp16" else torch.float32
-        self.processor = CLIPProcessor.from_pretrained(path, local_files_only=True)
-        self.model = CLIPModel.from_pretrained(path, local_files_only=True,
-                                              use_safetensors=False, weights_only=True)
+        self.siglip = siglip
+        if siglip:
+            from transformers import AutoModel, AutoProcessor
+            self.processor = AutoProcessor.from_pretrained(path, local_files_only=True)
+            self.model = AutoModel.from_pretrained(path, local_files_only=True, use_safetensors=True)
+        else:
+            self.processor = CLIPProcessor.from_pretrained(path, local_files_only=True)
+            self.model = CLIPModel.from_pretrained(path, local_files_only=True,
+                                                  use_safetensors=False, weights_only=True)
         self.model = self.model.eval().to(device=self.device, dtype=self.dtype)
         self.text = self.text_features(prompts) if prompts else None
 
     def text_features(self, prompts):
         with self.torch.inference_mode():
-            tokens = self.processor(text=prompts, return_tensors="pt", padding=True,
-                                    truncation=True, max_length=77)
+            if self.siglip:
+                # This fixed-resolution checkpoint requires 64 text tokens.
+                tokens = self.processor(text=[prompt.lower() for prompt in prompts],
+                                        return_tensors="pt", padding="max_length",
+                                        truncation=True, max_length=64)
+            else:
+                tokens = self.processor(text=prompts, return_tensors="pt", padding=True,
+                                        truncation=True, max_length=77)
             features = self.model.get_text_features(**tokens.to(self.device))
             result = self.normalize(features)
             self.sync()

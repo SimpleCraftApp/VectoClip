@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VectoClip candidate context handoff",
+  "type": "object",
+  "required": ["handoff_version", "source_sha256", "job_id", "media", "model", "analysis", "search", "candidates"],
+  "properties": {
+    "handoff_version": {"const": 1},
+    "source_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "job_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "media": {
+      "type": "object",
+      "required": ["video_stream", "origin_us", "duration_s", "partial"],
+      "properties": {
+        "video_stream": {"type": "integer", "minimum": 0},
+        "origin_us": {"type": "integer"},
+        "duration_s": {"type": "number", "exclusiveMinimum": 0},
+        "partial": {"type": "boolean"}
+      }
+    },
+    "model": {
+      "type": "object",
+      "required": ["model", "checkpoint", "backend", "precision", "dimension"],
+      "properties": {
+        "model": {"type": "string"},
+        "checkpoint": {"type": "object", "required": ["revision", "sha256"]},
+        "backend": {"enum": ["cpu", "hip", "cuda"]},
+        "precision": {"enum": ["fp32", "fp16"]},
+        "dimension": {"type": "integer", "minimum": 1}
+      }
+    },
+    "analysis": {"type": "object", "required": ["max_edge", "interval_us", "media_algorithm"]},
+    "search": {"type": "object", "required": ["algorithm", "categories", "mode"]},
+    "candidates": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {"$ref": "#/$defs/candidate"}
+    }
+  },
+  "$defs": {
+    "candidate": {
+      "type": "object",
+      "required": ["id", "start_s", "end_s", "timestamp_s", "source_pts", "source_time_base",
+                   "evidence_start_s", "evidence_end_s", "context_start_s", "context_end_s",
+                   "category", "relevance", "evidence", "provenance"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[0-9a-f]{24}$"},
+        "start_s": {"type": "number", "minimum": 0},
+        "end_s": {"type": "number", "minimum": 0},
+        "timestamp_s": {"type": "number", "minimum": 0},
+        "source_pts": {"type": "integer"},
+        "source_time_base": {"type": "string"},
+        "evidence_start_s": {"type": "number", "minimum": 0},
+        "evidence_end_s": {"type": "number", "minimum": 0},
+        "context_start_s": {"type": "number", "minimum": 0},
+        "context_end_s": {"type": "number", "minimum": 0},
+        "category": {"enum": ["aura", "action", "emotional", "cinematic", "custom"]},
+        "relevance": {"type": "number"},
+        "evidence": {
+          "type": "object",
+          "required": ["positive_prompt", "negative_prompt", "visual_margin", "near_margin",
+                       "sustained_margin", "adjacent_shot_margin", "audio", "contributions"],
+          "properties": {"audio": {"type": ["object", "null"]}}
+        },
+        "provenance": {
+          "type": "object",
+          "required": ["job_id", "search_id", "algorithm"]
+        }
+      }
+    }
+  }
+}

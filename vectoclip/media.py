@@ -133,8 +133,10 @@ def analyze_video(connection, job_id, path, media, config, provider, check, repo
     image_scaler = av.video.reformatter.VideoReformatter()
     images, rows = [], []
     dimension = provider.signature["dimension"]
+    checkpoint_storage_s = 0.
 
     def checkpoint():
+        nonlocal checkpoint_storage_s
         check()
         if images:
             vectors, pre, infer = provider.images(images)
@@ -148,6 +150,7 @@ def analyze_video(connection, job_id, path, media, config, provider, check, repo
         state.update(errors=health.errors, bad_timestamps=health.bad_timestamps,
                      decode_s=health.decode_s)
         state["samples"] += len(samples)
+        storage_start = perf_counter()
         with connection:
             connection.executemany("INSERT INTO frames VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", samples)
             connection.executemany("INSERT OR IGNORE INTO scenes VALUES (?, ?)",
@@ -157,6 +160,7 @@ def analyze_video(connection, job_id, path, media, config, provider, check, repo
                    WHERE id=?""",
                 (json_string(dict(state, integrity=key(state))),
                  json_string(provider.evidence()) if samples else None, job_id))
+        checkpoint_storage_s += perf_counter() - storage_start
         images.clear()
         rows.clear()
         report("video", state["last"] - state["origin"], media["declared_duration_us"],
@@ -185,7 +189,7 @@ def analyze_video(connection, job_id, path, media, config, provider, check, repo
             cut = is_cut(delta, motion, time - state["scene"], config["cut_threshold"])
             if cut:
                 state["scene"] = time
-            gap = sampling_gap(config, motion)
+            gap = sampling_gap(config, motion, delta)
             if cut or state["last_sample"] is None or time - state["last_sample"] >= gap:
                 ratio = min(1, config["max_edge"] / max(frame.width, frame.height))
                 rgb = image_scaler.reformat(frame, width=max(1, round(frame.width * ratio)),
@@ -214,3 +218,4 @@ def analyze_video(connection, job_id, path, media, config, provider, check, repo
     with connection:
         connection.execute("UPDATE jobs SET video_done=1, duration=?, media=?, video_execution=? WHERE id=?",
                            (duration, json_string(media), json_string(evidence), job_id))
+    return checkpoint_storage_s

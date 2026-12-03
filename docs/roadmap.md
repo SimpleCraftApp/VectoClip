@@ -6,10 +6,12 @@ The CLI now streams and checkpoints visual analysis, stores reusable embeddings,
 
 ## Recommended Stage 2 work
 
-1. Expand the blinded, multi-rater corpus across anime, gameplay, live action, sports, podcasts and personal footage. Include ordinary lookalikes and sustained, quiet reactions. Measure candidate recall at a fixed candidate-duration budget, false positives per minute and per-category AP before tuning.
-2. Compare the pinned CLIP baseline with a pinned SigLIP 2 checkpoint on the same frames and prompts. Require a measurable recall or precision gain at an acceptable processing cost before switching. Calibrate visual negatives and prevent long encoded scenes from supplying many near-duplicate candidates.
-3. Improve boundaries with separate evidence windows and final clip intervals. Preserve quiet scenes and inspect failures in where a highlight starts or ends. Test candidate-only lightweight temporal or audio classifiers independently. Consider a visual-plus-temporal default until audio improves held-out results.
-4. Expand media reliability tests to rotation, HDR, multiple audio streams, damaged containers and codecs with unusual timestamp behavior. Add audio-bin resume if audio pass cost justifies it. Measure GPU memory using adapter telemetry, and qualify exact AMD redistributables before shipping. Add any new inference runtime only after a measured need.
-5. Validate exact trim and keyframe-aligned export on timestamped, licensed media before building the desktop shell. Confirm A/V sync and color metadata in exported clips.
+Stage 2A compared CLIP and SigLIP 2 on matching timestamps, added the time-budget protocol and evaluated new held-out titles. CLIP remains the default encoder. The context ranker is available alongside the Stage 1 comparison, with audio off by default. [Stage 2A report](stage-2a-report.md) · [Evaluation](stage-2a-accuracy.md)
 
-The earlier recall targets of 85% overall and 75% on quiet scenes at a 10% duration budget remain proposals for a larger evaluation. Stage 1 did not meet or formally test that budgeted gate.
+1. Obtain independent annotations and expand the held-out set, especially multi-shot reactions, sports and gameplay. Assess inter-rater agreement and use a new calibration split before changing prompts or category thresholds.
+2. Use [handoff version 1](stage2b-handoff.schema.json) to reason over ordered candidate contexts. Compare lightweight ranking, contextual reranking, and timestamp refinement on the same source windows at identical duration budgets. Keep negative-only titles in the report.
+3. Examine short actions hidden within routines, silent reactions that depend on preceding shots, and long holds that CLIP retrieves only in fragments. Require Stage 2B to cite the relevant observations and separate evidence timestamps from proposed export boundaries.
+4. Keep multiple visual models optional until an accuracy gain warrants their cost. Check audio contribution independently from context and keep the visual path usable on silent media.
+5. Validate trim and export, rotation, color metadata, HDR and audio sync before building the desktop shell. Measure adapter-level memory and qualify AMD redistribution terms separately.
+
+The development targets remain 85% overall and 75% quiet/emotional recall at a 10% duration budget. Treat reviewed-window performance as a small-corpus diagnosis.

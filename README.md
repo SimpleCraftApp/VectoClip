@@ -1,6 +1,6 @@
 # VectoClip
 
-SimpleCraft's local-first Windows 11 x64 video highlight engine. The Stage 1 CLI scores timestamped candidates using CLIP, neighboring-frame evidence, motion and optional audio features. Analysis and ranking work without speech recognition.
+SimpleCraft's local-first Windows 11 x64 video highlight engine. The CLI retrieves timestamped candidates using visual semantics, neighboring-frame evidence, motion and optional audio. Analysis and ranking work without speech recognition.
 
 ## Windows setup
 
@@ -43,7 +43,9 @@ $job = ((& $python -m vectoclip --project runs/sample-project.sqlite3 status) | 
 & $python stage1_benchmark.py runs/sample.mp4 --device cpu --profile balanced --ablations
 ```
 
-The rank command accepts a full job ID or a unique hexadecimal prefix. Built-in categories are `aura`, `action`, `emotional`, `cinematic`, and `auto`. Repeat `--prompt` or `--negative` for ensembles. Select `--quality fast|balanced|high` and override batch, cadence, image edge or stream index as needed. Use `--no-audio` for visual-only media processing. The ranking modes `visual`, `temporal`, `audio`, and `full` isolate feature contributions. Set `--threshold` for a different relevance cutoff. Scores are weighted cosine margins without a probability interpretation.
+The rank command accepts a full job ID or a unique hexadecimal prefix. Categories are `aura`, `action`, `emotional`, `cinematic`, and `auto`. Repeat `--prompt` or `--negative` for ensembles. Select `--quality fast|balanced|high` and override batch, cadence, analysis edge or stream index as needed. Audio is experimental. Select `--mode full` at analysis time to compute audio and use it in ranking, or `--mode audio` to isolate its contribution. The default ranking signal is visual plus temporal. Scores are weighted cosine margins without a probability interpretation.
+
+Use `--retrieval stage1 --mode temporal` for the Stage 1 comparison. Use `--retrieval context` for contextual evidence and the Stage 2B handoff. With context retrieval, `--budget-percent 10` caps unique proposed duration at 10% of the source and `--quiet-share 0.20` requests a quiet-category reservation in automatic mode. `--sampling-policy ambiguity` is an optional analysis setting, independent of model choice.
 
 A `--weights` JSON file can override prompts, thresholds and feature weights by category:
 
@@ -55,13 +57,35 @@ A `--weights` JSON file can override prompts, thresholds and feature weights by 
     "temporal": 0.28,
     "motion": 0.0,
     "audio": 0.02,
-    "threshold": 0.025
+    "threshold": 0.025,
+    "budget_share": 0.5
   }
 }
 ```
 
 For the Stage 0 baseline, run `stage0.py` or `benchmark.py` using the same verified model files.
 
+## Optional model comparison and candidate handoff
+
+Download SigLIP 2 explicitly if you want to compare models. It uses the same dependencies and a separate ~1.54 GB pinned snapshot. CLIP remains the default.
+
+```powershell
+& $hip -m vectoclip download-model --model siglip2
+& $hip stage2a_eval.py run --split heldout --warm --custom
+```
+
+To export ordered frames, select a candidate from a context retrieval report. The destination must be a new directory. The extractor checks source identity and bounds output by the candidate context, frame count and image edge.
+
+```powershell
+$report = Get-Content runs/highlights.json -Raw | ConvertFrom-Json
+& $python -m vectoclip extract runs/highlights.json $report.candidates[0].id runs/sample.mp4 runs/candidate-context --max-frames 12
+```
+
+- [Stage 2A report](docs/stage-2a-report.md)
+- [Stage 2A accuracy](docs/stage-2a-accuracy.md)
+- [Stage 2A benchmarks](docs/stage-2a-benchmarks.md)
+- [Corpus acquisition and annotation](validation/README.md)
+- [Stage 2B candidate schema](docs/stage2b-handoff.schema.json)
 - [Stage 1 implementation and limits](docs/stage-1-report.md)
 - [Stage 1 performance](docs/stage-1-benchmarks.md)
 - [Accuracy and corpus provenance](docs/stage-1-accuracy.md)

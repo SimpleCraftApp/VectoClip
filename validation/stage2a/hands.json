@@ -1,0 +1,13 @@
+{
+  "windows": [
+    {"start_s": 0, "end_s": 34, "note": "Cigarette and separately moving open palms"},
+    {"start_s": 74, "end_s": 100, "note": "Hands meet and clasp"},
+    {"start_s": 187, "end_s": 240, "note": "Blur, renewed clasp, release and still-life water transition"}
+  ],
+  "highlights": [
+    {"start_s": 77.5, "end_s": 81.5, "category": "emotional", "note": "Palms meet and fingers curl gently around one another"},
+    {"start_s": 83, "end_s": 95.5, "category": "emotional", "note": "A sustained supporting clasp, mostly static"},
+    {"start_s": 198, "end_s": 206.5, "category": "emotional", "note": "Hands close again and hold before separating"},
+    {"start_s": 229.5, "end_s": 235, "category": "cinematic", "note": "Cupped hands pour water into a newly revealed metal bowl"}
+  ]
+}

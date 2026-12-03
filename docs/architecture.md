@@ -1,5 +1,15 @@
 # Architecture
 
+## Stage 2A semantic retrieval
+
+The pinned CLIP provider remains the default. Optional SigLIP 2 shares the same device checks and normalized-vector interface, with its own fixed-size image preprocessor, 64-token lowercase prompt preprocessing, checkpoint manifest and vector dimension. Model, precision and preprocessing changes create a new embedding job. Matching CLIP analyses continue to reuse Stage 1 jobs with the same configuration and runtime. Scoring changes version the downstream query identity and leave frame and text caches reusable.
+
+The new ranker contrasts positive ensembles with category-specific confounders, using top-two pooling. It evaluates a neighborhood within two seconds, the wider shot neighborhood within six seconds, and up to three neighboring samples on either side of a shot boundary. It records temporal novelty, sustained support, adjacent-shot support, and optional audio. Eligibility starts from visual semantics regardless of motion. The optional ambiguity sampler increases cadence near midrange motion or uncertain cut thresholds. It retains the regular cadence on static material and uses a distinct cache key. Its sample choices are independent of the encoder.
+
+Validated vectors stream through capped past/future neighborhoods into a disk-backed SQLite candidate sort. Overlap and temporal proximity suppress repeated detections, with extra suppression for near-identical prompt responses within the same shot. Tiny overlaps between distinct events can survive. Categories can limit their share of the unique proposed clip duration. Automatic retrieval attempts to reserve up to 20% of the configured budget for eligible emotional and cinematic intervals, returning unused capacity to the shared pool. The Stage 1 comparison follows its original maximum-prompt scoring and overlap rule.
+
+Candidate handoff version 1 keeps the exact anchor PTS, a proposed clip, the within-shot evidence interval, and a wider context interval. The source hash, provider and preprocessing identity and search provenance travel with the report. `extract` verifies source identity, seeks and exports a small timestamp-ordered JPEG sequence from one context into a new directory. Stage 2B can use this interface for candidate-only reasoning. [Handoff schema](stage2b-handoff.schema.json)
+
 ## Stage 1 engine
 
 The executable is `python -m vectoclip`. `media` probes the chosen video stream, reads display-order frames and stores exact source PTS and rational time bases, plus normalized integer microseconds. The first usable video frame defines project zero. Audio uses that same origin, including stream offsets. VFR sampling follows timestamps and final frame duration uses frame metadata or the last timestamp delta.
