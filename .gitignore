@@ -1,0 +1,17 @@
+/.venv*/
+/.cache/
+/runs/
+__pycache__/
+.pytest_cache/
+.env*
+*.safetensors
+*.pt
+*.bin
+*.gguf
+*.onnx
+*.mp4
+*.mkv
+*.avi
+*.webm
+*.wav
+*.log

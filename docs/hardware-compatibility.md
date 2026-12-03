@@ -1,0 +1,14 @@
+# Windows hardware compatibility
+
+| Backend | Stage 0 status | Deployment direction |
+|---|---|---|
+| PyTorch CPU | Baseline supported by the CLI | Portable recovery path with separately measured performance. |
+| Native AMD PyTorch/HIP | RX 9070 XT ran synchronized real text and image inference in FP32 and FP16 in a normal Windows process. The restricted process reported `hipErrorInvalidKernelFile`. | Match exact driver, Python, package and GFX target to AMD's matrix. Windows PyTorch support is narrower than full ROCm. [AMD matrix](https://rocm.docs.amd.com/projects/radeon-ryzen/en/latest/docs/compatibility/compatibilityrad/windows/windows_compatibility.html) |
+| Windows ML | Research only | Prioritize an ONNX encoder compatibility spike. Confirm the selected EP for this discrete Radeon and the Windows build. Downloadable EPs have device and build prerequisites. [Microsoft EP catalog](https://learn.microsoft.com/en-us/windows/ai/new-windows-ml/supported-execution-providers) |
+| ORT DirectML | Research only | Useful D3D12 comparison. Use sequential execution and disable ORT memory-pattern optimization. DirectML is in sustained engineering. [ORT DirectML guide](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html) |
+| Vulkan / llama.cpp | Research only | Try a Vulkan build, matched GGUF/projector and ordered visual input. Measure projector placement separately. Demonstrate actual temporal coverage with the tested runtime, since image input support alone gives no native video guarantee. [Build](https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md) · [Multimodal support](https://github.com/ggml-org/llama.cpp/blob/master/docs/multimodal.md) |
+| CUDA | Strict CLI branch, hardware untested | Separate distribution for NVIDIA. Pin driver/runtime/capability tuple. [NVIDIA compatibility](https://docs.nvidia.com/deploy/cuda-compatibility/) |
+
+The CLI verifies actual device output and synchronizes real text and image forwards before publishing a successful run. Inference timing includes input upload, scoring, output readback and synchronization. PyTorch peak allocation and reservation describe its allocator only. Use adapter-level dedicated-memory telemetry for the whole process and PIX/GPUView or a compatible vendor profiler for dispatch and transfer attribution.
+
+For ONNX, compare strict no-CPU-fallback session creation and per-node profile provider assignments against a permissive run. Inspect unassigned or CPU-heavy ops, copy nodes, EP split boundaries and one-time initialization. For HIP/CUDA, profile with synchronized events and investigate transfer and synchronization time at batch sizes 1, 4, 8 and 16. For Vulkan require device/offload logs and queue dispatch evidence, then compare forced CPU. Compare end-to-end throughput, latency distributions, resource peaks and output deltas, even when utilization appears high.

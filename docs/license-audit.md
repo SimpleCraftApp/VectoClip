@@ -1,0 +1,28 @@
+# License and redistribution audit
+
+This inventory supports engineering selection. Obtain jurisdiction-specific review before shipping codecs or model weights commercially.
+
+| Component | Current finding | Distribution action |
+|---|---|---|
+| PyAV, NumPy, Pillow | PyAV reports BSD-3-Clause. NumPy additionally reports 0BSD, MIT, Zlib and CC0-1.0. Pillow's pinned wheel reports MIT-CMU. Decode and fixture encode use the libraries in the installed PyAV wheel. | Preserve notices, inspect the exact wheel and bundled FFmpeg libraries and enumerate transitive dependencies. [PyAV](https://github.com/PyAV-Org/PyAV/blob/main/LICENSE.txt) · [NumPy](https://numpy.org/doc/stable/license.html) · [Pillow](https://pillow.readthedocs.io/en/stable/about.html#license) |
+| PyTorch | BSD-style upstream license with separately licensed bundled code and libraries. | Inspect wheel third-party notices. Audit AMD and NVIDIA runtime terms independently before distributing any vendor components. [PyTorch](https://github.com/pytorch/pytorch/blob/main/LICENSE) |
+| Transformers, Hugging Face Hub, Safetensors | Apache-2.0 upstream. Dependencies include Rust-backed tokenizers and download helpers. | Include required license and NOTICE material, and register packaged dependencies by exact version. [Transformers](https://github.com/huggingface/transformers/blob/main/LICENSE) · [Hub](https://github.com/huggingface/huggingface_hub/blob/main/LICENSE) · [Safetensors](https://github.com/huggingface/safetensors/blob/main/LICENSE) |
+| CLIP weights and alternatives | The selected artifact is pinned and downloaded separately. See the model table for upstream declared weight and code licenses. Conversion and dataset provenance require individual review. | Retain upstream notices and distribution records per model. Prefer verified safe tensor assets in production. No model weights in Git or in the Stage 0 source distribution. |
+| Tauri, React, TypeScript and native inference | Proposed only. Tauri is MIT/Apache-2.0, React MIT, TypeScript Apache-2.0, ONNX Runtime MIT and llama.cpp MIT upstream. | Audit locked ecosystem dependencies, bundled Windows redistributables and notices at packaging. [Tauri](https://github.com/tauri-apps/tauri) · [React](https://github.com/facebook/react) · [TypeScript](https://github.com/microsoft/TypeScript) · [ORT](https://github.com/microsoft/onnxruntime) · [llama.cpp](https://github.com/ggml-org/llama.cpp) |
+| Fixture | Original programmatically drawn shapes and written annotations, with no external footage or audio. | Regenerate locally. Preserve author and source permission records when adding real footage. |
+
+For a proprietary installer, evaluate a verified LGPL FFmpeg build without GPL or nonfree flags or GPL-linked encoders such as x264. Prefer a replaceable subprocess or dynamically linked libraries with a packaging design that allows replacement and debugging of modifications under applicable license terms. Record exact source revision, patches, build config and dependency licenses. Provide corresponding source and required license texts and notices using a compliant distribution method. Review installer and EULA terms alongside the FFmpeg obligations. The research wheel's x264 availability is evidence to inspect its build, and the wheel is unaudited for redistribution. [FFmpeg legal checklist](https://ffmpeg.org/legal.html)
+
+Patent exposure is separate from copyright licensing. Review decoding and encoding, device and distribution territories, and H.264, HEVC, AAC, MPEG-4 and other offered codecs before committing to shipping profiles. Remux can preserve an existing stream but has its own product and distribution considerations. Prefer OS APIs or externally installed tooling where they meet quality and legal requirements after review. A codec's availability on Windows is insufficient evidence of coverage for this application. [FFmpeg legal considerations](https://ffmpeg.org/legal.html)
+
+Before packaging, generate an SBOM from the actual wheel, runtime, browser and installer manifests. Archive exact package hashes, license texts, obligations, notices, and corresponding source locations. Stage 0 distributes source code only in a private repository.
+
+The installed Python package metadata identifies the remaining pinned dependencies as follows. These declarations cover the package metadata inventory. Binary-level corroboration remains part of the installer audit.
+
+- MIT or MIT-labeled packages include annotated-doc, annotated-types, anyio, filelock, h11, markdown-it-py, mdurl, pydantic, pydantic-core, PyYAML, rich, truststore, typer and typing-inspection.
+- BSD variants cover click, colorama, fsspec, httpcore2, httpx2, idna and Pygments. Confirm colorama's BSD variant from its license text when generating notices.
+- Apache-2.0 or Apache-labeled packages include hf-xet and tokenizers. Packaging offers Apache-2.0 or BSD-2-Clause. Regex reports Apache-2.0 and CNRI-Python.
+- Shellingham reports ISC, typing-extensions reports PSF-2.0, and tqdm reports MPL-2.0 and MIT. Review tqdm's file-level obligations if distributing it.
+- The CPU PyTorch environment also pins BSD-family Jinja2, MarkupSafe, mpmath, NetworkX and SymPy, and MIT-licensed setuptools.
+
+The research media path exercised MPEG-4 Part 2 and H.264 decode and encode. The H.264 fixture uses x264 in the research wheel. Neither codec configuration has been cleared for an installer.
