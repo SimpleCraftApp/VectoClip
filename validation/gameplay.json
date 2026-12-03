@@ -1,0 +1,9 @@
+{
+  "windows": [
+    {"start_s": 0, "end_s": 34, "note": "Logo and routine village flyover"},
+    {"start_s": 37, "end_s": 59, "note": "Battle and end card"}
+  ],
+  "highlights": [
+    {"start_s": 42, "end_s": 48, "category": "action", "note": "Opposing troops close and clash"}
+  ]
+}

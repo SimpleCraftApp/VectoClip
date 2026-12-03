@@ -13,5 +13,10 @@ __pycache__/
 *.mkv
 *.avi
 *.webm
+*.mov
+*.ogv
 *.wav
 *.log
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.lock

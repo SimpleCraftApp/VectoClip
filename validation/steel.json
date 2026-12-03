@@ -1,0 +1,13 @@
+{
+  "windows": [
+    {"start_s": 0, "end_s": 27, "note": "Opening titles and launch"},
+    {"start_s": 29, "end_s": 41, "note": "Argument on the bridge"},
+    {"start_s": 459, "end_s": 485, "note": "Robot attack"}
+  ],
+  "highlights": [
+    {"start_s": 11, "end_s": 18.8, "category": "cinematic", "note": "Ignition and exhaust beneath the spacecraft"},
+    {"start_s": 19, "end_s": 24.8, "category": "cinematic", "note": "Bright launch in the distant skyline"},
+    {"start_s": 32, "end_s": 39.8, "category": "emotional", "note": "The two stop and confront each other on the bridge"},
+    {"start_s": 465, "end_s": 473.5, "category": "action", "note": "Rapidly cut combat with the robots under fire"}
+  ]
+}

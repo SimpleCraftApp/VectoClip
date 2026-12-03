@@ -1,10 +1,10 @@
 # VectoClip
 
-SimpleCraft's Stage 0 research for a local-first Windows 11 x64 video highlight finder. The prototype ranks timestamped candidates from sampled video frames without speech recognition.
+SimpleCraft's local-first Windows 11 x64 video highlight engine. The Stage 1 CLI scores timestamped candidates using CLIP, neighboring-frame evidence, motion and optional audio features. Analysis and ranking work without speech recognition.
 
 ## Windows setup
 
-Use 64-bit Python 3.12 and PowerShell from the project root. Create a separate environment for each PyTorch distribution. For HIP, replace the PyTorch install step with the compatible native Windows wheels from AMD's support matrix. The benchmark report identifies the exact HIP build used on the reference host. [AMD Windows compatibility](https://rocm.docs.amd.com/projects/radeon-ryzen/en/latest/docs/compatibility/compatibilityrad/windows/windows_compatibility.html)
+Use 64-bit Python 3.12 and PowerShell from the project root. The CPU setup uses the standalone PyTorch CPU wheel. The model download is shared by default across Python environments via the Hugging Face cache.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -13,21 +13,58 @@ $python = ".\.venv\Scripts\python.exe"
 & $python -m pip install torch==2.9.1 --no-deps --index-url https://download.pytorch.org/whl/cpu
 & $python -m pip check
 $env:HF_HUB_DISABLE_XET = "1"
-& $python stage0.py --download-model
+& $python -m vectoclip download-model
 & $python fixture.py runs/sample.mp4
-& $python stage0.py runs/sample.mp4 --prompt "a drawn character crying" --output runs/highlights.json
-& $python benchmark.py runs/sample.mp4 runs/sample.annotations.json
+& $python -m vectoclip --project runs/sample-project.sqlite3 analyze runs/sample.mp4 --output runs/highlights.json
 & $python -m unittest discover -v
 ```
 
-Use an explicit GPU benchmark to test an AMD installation:
+For the RX 9070 XT, install a compatible native Windows AMD driver and use a separate environment. The reference driver was `32.0.32015.16001` and the wheel target is `gfx1201`. Other AMD devices require their matching architecture and supported driver. [AMD ROCm 10.2 installation](https://rocm.docs.amd.com/en/docs-10.2.0/install/rocm.html)
 
 ```powershell
-& $python stage0.py runs/sample.mp4 --backend hip --precision fp32 --repeat 2 --output runs/hip.json
+py -3.12 -m venv .venv-hip
+$hip = ".\.venv-hip\Scripts\python.exe"
+& $hip -m pip install -r requirements.txt
+& $hip -m pip install -r requirements-hip.txt --index-url https://stable.repo.amd.com/rocm/whl-next/
+& $hip -m pip check
+& $hip -m vectoclip --project runs/hip-project.sqlite3 analyze runs/sample.mp4 --backend hip --precision fp16 --output runs/hip.json
 ```
 
-The public model download is approximately 605 MB. The CLI verifies its cached checksum and can then run offline. Results include scene starts, relative presentation timestamps, per-prompt similarities, ranked intervals, and backend timing. Candidate relevance is the difference from the ordinary-room prompt's cosine score. A score is a ranking signal and has no probability interpretation. Ctrl+C cancels and exits with status 130. Results publish atomically after analysis.
+Model weights take about 605 MB. The CPU environment measured about 844 MiB installed. The AMD runtime, device libraries, PyTorch, and torchvision require several GiB; allow about 8 GiB free for installation and caches. Model download verifies each file against [model-lock.json](model-lock.json) and can refresh a damaged file. Analysis runs offline after installation.
 
+## Resume, search and compare
+
+Progress events go to standard error as JSON. Ctrl+C cancels and exits with status 130. Repeat the same `analyze` command on the same project to resume. `status` lists job IDs. `rank` opens the completed embedding cache directly, so the original video can be offline. Keep the same provider environment when reranking a cached job.
+
+```powershell
+& $python -m vectoclip --project runs/sample-project.sqlite3 status
+$job = ((& $python -m vectoclip --project runs/sample-project.sqlite3 status) | ConvertFrom-Json)[0].id
+& $python -m vectoclip --project runs/sample-project.sqlite3 rank $job --category custom --prompt "a drawn character crying" --negative "an empty room" --output runs/search.json
+& $python stage1_benchmark.py runs/sample.mp4 --device cpu --profile balanced --ablations
+```
+
+The rank command accepts a full job ID or a unique hexadecimal prefix. Built-in categories are `aura`, `action`, `emotional`, `cinematic`, and `auto`. Repeat `--prompt` or `--negative` for ensembles. Select `--quality fast|balanced|high` and override batch, cadence, image edge or stream index as needed. Use `--no-audio` for visual-only media processing. The ranking modes `visual`, `temporal`, `audio`, and `full` isolate feature contributions. Set `--threshold` for a different relevance cutoff. Scores are weighted cosine margins without a probability interpretation.
+
+A `--weights` JSON file can override prompts, thresholds and feature weights by category:
+
+```json
+{
+  "emotional": {
+    "positive": ["a quiet reaction after a loss", "a tearful goodbye"],
+    "negative": ["a neutral conversation in a room"],
+    "temporal": 0.28,
+    "motion": 0.0,
+    "audio": 0.02,
+    "threshold": 0.025
+  }
+}
+```
+
+For the Stage 0 baseline, run `stage0.py` or `benchmark.py` using the same verified model files.
+
+- [Stage 1 implementation and limits](docs/stage-1-report.md)
+- [Stage 1 performance](docs/stage-1-benchmarks.md)
+- [Accuracy and corpus provenance](docs/stage-1-accuracy.md)
 - [Research and decisions](docs/stage-0-research.md)
 - [Architecture](docs/architecture.md)
 - [Model comparison](docs/model-comparison.md)
@@ -36,6 +73,6 @@ The public model download is approximately 605 MB. The CLI verifies its cached c
 - [Benchmark results](docs/benchmark-results.md)
 - [Roadmap](docs/roadmap.md)
 
-## Initial private repository
+## Private repository baseline
 
-The Stage 0 snapshot is on `stage-0/research`. A draft pull request requires an initialized base branch and a distinct head. For an empty private repository, initialize `main` with a separate base commit and ensure the Stage 0 branch descends from it before pushing and opening a draft against `main`. If the Stage 0 snapshot is itself used to initialize `main`, it becomes the baseline for future branches.
+The `stage-0-complete` tag records the verified original Stage 0 commit. The initial private `main` was created from that same commit. Stage 1 verification runs locally.

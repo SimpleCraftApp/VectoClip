@@ -30,7 +30,7 @@ def digest(path):
 
 
 def snapshot(download):
-    from huggingface_hub import snapshot_download
+    from huggingface_hub import hf_hub_download, snapshot_download
 
     checksums = json.loads(Path(__file__).with_name("model-lock.json").read_text(encoding="utf-8"))
     path = Path(snapshot_download(
@@ -38,8 +38,15 @@ def snapshot(download):
         local_files_only=not download, token=False,
     ))
     for name, expected in checksums["sha256"].items():
-        if digest(path / name) != expected:
-            raise ValueError(f"Invalid model file: {name}")
+        file = path / name
+        if file.is_file() and digest(file) == expected:
+            continue
+        if download:
+            refreshed = Path(hf_hub_download(MODEL, name, revision=checksums["revision"],
+                                             force_download=True, token=False))
+            if digest(refreshed) == expected:
+                continue
+        raise ValueError(f"Invalid model file: {name}. Run the explicit model download to repair it.")
     return path, checksums
 
 
@@ -104,12 +111,16 @@ class Clip:
         self.model = CLIPModel.from_pretrained(path, local_files_only=True,
                                               use_safetensors=False, weights_only=True)
         self.model = self.model.eval().to(device=self.device, dtype=self.dtype)
-        with torch.inference_mode():
+        self.text = self.text_features(prompts) if prompts else None
+
+    def text_features(self, prompts):
+        with self.torch.inference_mode():
             tokens = self.processor(text=prompts, return_tensors="pt", padding=True,
                                     truncation=True, max_length=77)
             features = self.model.get_text_features(**tokens.to(self.device))
-            self.text = self.normalize(features)
+            result = self.normalize(features)
             self.sync()
+            return result
 
     def normalize(self, features):
         if hasattr(features, "pooler_output"):
@@ -123,13 +134,20 @@ class Clip:
             self.torch.cuda.synchronize()
 
     def score(self, images):
+        return self._encode_images(images, self.text)
+
+    def image_embeddings(self, images):
+        return self._encode_images(images, None)
+
+    def _encode_images(self, images, text):
         start = perf_counter()
         pixels = self.processor(images=images, return_tensors="pt")["pixel_values"]
         preprocessing = perf_counter() - start
         with self.torch.inference_mode():
             features = self.model.get_image_features(
                 pixels.to(device=self.device, dtype=self.dtype))
-            scores = (self.normalize(features) @ self.text.T).cpu().numpy()
+            features = self.normalize(features)
+            scores = (features @ text.T if text is not None else features).cpu().numpy()
             self.sync()
         if not np.isfinite(scores).all():
             raise RuntimeError("Non-finite model scores")

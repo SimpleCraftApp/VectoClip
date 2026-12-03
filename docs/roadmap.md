@@ -1,14 +1,15 @@
 # Roadmap
 
-## Stage 1 scope
+## Stage 1 outcome
 
-Build the transcript-free research pipeline in the CLI. Add cacheable visual and audio tracks, test CLIP versus SigLIP 2 and OpenCLIP, add temporal VLM reranking, and verify one deployable GPU provider or formally retain CPU as the supported baseline. Test interruption and resume with persistent stage checkpoints. Start with the selected candidates and use new models only where the evaluation identifies a gap.
+The CLI now streams and checkpoints visual analysis, stores reusable embeddings, supports four scoring ablations, and runs on CPU and native HIP. The longer video and interruption gates were verified on reference hardware. Lightweight temporal evidence improved precision on the small corpus, while recall stayed at 7 of 11. Audio changed the ranking without increasing recall. [Stage 1 report](stage-1-report.md) · [Accuracy details](stage-1-accuracy.md)
 
-1. Assemble an authorized, held-out corpus covering anime, live-action, sports, gameplay, podcasts and personal video. Include dialogue-free action, restrained emotion, unremarkable footage and high-motion distractors. Record provenance and multi-rater annotation with start/end, tags and ambiguity.
-2. Freeze a candidate minutes budget and compare first-pass recall, quiet-scene recall, AP@K, boundary IoU and breakdown by genre. Run VLM reranking with and without frame ordering and audio tracks. Report incorrect evidence assertions.
-3. Verify Windows ML, DirectML and native HIP on the reference Radeon. Test Vulkan llama.cpp with an exact compatible model and vision projector. Keep CUDA as a separate package and compare to CPU. Measure batch sweeps, cold/warm times, adapter VRAM, RAM and precision parity.
-4. Exercise rotated and variable-frame-rate clips, interrupted work, missing audio, unsupported codecs, long inputs and low disk space. Run exact export conformance on authorized samples with color, timing and audio sync checks.
+## Recommended Stage 2 work
 
-Proposed exit targets for approval before corpus tuning are at least 85% candidate recall overall and 75% on quiet scenes at a 10% candidate-duration budget, improved ranking from temporal reranking, and working local resume after forced termination. Record separate latency targets after capturing reference timings on realistic media. Package dependencies only after the license review covers the actual binaries.
+1. Expand the blinded, multi-rater corpus across anime, gameplay, live action, sports, podcasts and personal footage. Include ordinary lookalikes and sustained, quiet reactions. Measure candidate recall at a fixed candidate-duration budget, false positives per minute and per-category AP before tuning.
+2. Compare the pinned CLIP baseline with a pinned SigLIP 2 checkpoint on the same frames and prompts. Require a measurable recall or precision gain at an acceptable processing cost before switching. Calibrate visual negatives and prevent long encoded scenes from supplying many near-duplicate candidates.
+3. Improve boundaries with separate evidence windows and final clip intervals. Preserve quiet scenes and inspect failures in where a highlight starts or ends. Test candidate-only lightweight temporal or audio classifiers independently. Consider a visual-plus-temporal default until audio improves held-out results.
+4. Expand media reliability tests to rotation, HDR, multiple audio streams, damaged containers and codecs with unusual timestamp behavior. Add audio-bin resume if audio pass cost justifies it. Measure GPU memory using adapter telemetry, and qualify exact AMD redistributables before shipping. Add any new inference runtime only after a measured need.
+5. Validate exact trim and keyframe-aligned export on timestamped, licensed media before building the desktop shell. Confirm A/V sync and color metadata in exported clips.
 
-Desktop implementation follows the CLI feasibility gate. Stage 0 and its benchmark do not start UI development.
+The earlier recall targets of 85% overall and 75% on quiet scenes at a 10% duration budget remain proposals for a larger evaluation. Stage 1 did not meet or formally test that budgeted gate.

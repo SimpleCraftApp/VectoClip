@@ -1,0 +1,14 @@
+{
+  "windows": [
+    {"start_s": 0, "end_s": 16, "note": "Opening"},
+    {"start_s": 17, "end_s": 46, "note": "Routine browsing and shop counter"},
+    {"start_s": 48, "end_s": 71, "note": "Shop reaction"},
+    {"start_s": 100, "end_s": 152, "note": "Seafront sequence"}
+  ],
+  "highlights": [
+    {"start_s": 2.5, "end_s": 6.5, "category": "aura", "note": "Ponko leaps into the forest clearing with a bundle"},
+    {"start_s": 62, "end_s": 66, "category": "emotional", "note": "Ponko tears up and another character reaches out"},
+    {"start_s": 114, "end_s": 119, "category": "action", "note": "Sudden run and scattering at the seafront"},
+    {"start_s": 145, "end_s": 150, "category": "emotional", "note": "Standing together and reaching out on the seafront"}
+  ]
+}
