@@ -1,10 +1,24 @@
 # Architecture
 
+## Stage 1 engine
+
+The executable is `python -m vectoclip`. `media` probes the chosen video stream, reads display-order frames and stores exact source PTS and rational time bases, plus normalized integer microseconds. The first usable video frame defines project zero. Audio uses that same origin, including stream offsets. VFR sampling follows timestamps and final frame duration uses frame metadata or the last timestamp delta.
+
+The decoder retains its codec reorder state and the engine retains one thumbnail and a fixed batch of small images. A reusable scaler produces tiny luma frames for cuts and motion. A second scaler turns selected frames directly into analysis-size RGB. Mainstream compressed streams still reconstruct at encoded resolution in the decoder. Select a lower-resolution stream or supply lightweight media to reduce actual decode cost. Rotation, HDR tone mapping and automatic proxy-to-original mapping remain future work.
+
+`provider` lazily initializes the pinned CLIP checkpoint and declares its preprocessing/runtime identity. Visual vectors are normalized on the requested device, synchronized and stored as checksummed FP32 arrays in SQLite. Reused text vectors are keyed by exact prompt and provider. Positive and negative prompt ensembles are evaluated independently. Search uses a three-frame neighborhood and streams candidates into a disk-backed SQLite sort. A capped result list performs overlap suppression. There is no unbounded frame list or pending queue.
+
+The visual checkpoint and its frame/scene rows commit together. Checkpoints include sample position, cut state, thumbnail and partial timing counters. After a crash, replay seeks to a preceding keyframe and verifies the saved timestamp before continuing. If the seek does not land on a usable path, replay starts at the beginning and skips already committed samples. Cancellation is checked between packets, frames, batches and ranking rows. A running device forward can finish before cancellation takes effect.
+
+Optional audio runs as a separate streaming phase in 500 ms bins with RMS, peak, silence fraction, spectral flux and onset strength. An interrupted audio phase restarts that pass while reusing the completed visual cache. A selected audio track that cannot be decoded is reported as partial or unreadable. CLIP handles silent footage normally.
+
+The project DB uses WAL, a crash-released writer lock and one writer per project. Cache keys include source SHA-256, media algorithm and sampling options, model hashes, runtime, preprocessing packages and precision. A logical integrity failure triggers a rebuild of the affected job on Analyze, or invalidation and a request to Analyze when reranking without the source. For physical SQLite corruption, preserve the DB and start a new project from the source or restore a backup. Scores and evidence commit to SQLite, followed by an atomic JSON export.
+
 ## Application and worker
 
 Tauri 2, React and TypeScript fit an eventual Windows editor with a web timeline and narrow Rust commands. Use WebView2 with packaged assets and scoped file access. Keep native paths and job operations behind Rust. Electron provides a bundled, consistent browser and mature video UI libraries at the cost of a larger runtime. WinUI 3 integrates directly with Windows ML and Windows media APIs, with a Windows-specific UI stack. PySide makes Python prototyping fast but adds a different packaging and Qt licensing surface. Revisit WinUI if timeline performance or Windows media integration dominates. No shell is required in Stage 0. [Tauri architecture](https://v2.tauri.app/concept/architecture/) · [WinUI](https://learn.microsoft.com/en-us/windows/apps/winui/) · [Electron process model](https://www.electronjs.org/docs/latest/tutorial/process-model) · [Qt for Python](https://doc.qt.io/qtforpython-6/)
 
-Rust owns project storage, scheduling, worker supervision, media access and export orchestration. Python owns research inference behind a small versioned request/event protocol over subprocess standard streams. Pass asset handles and timestamps, and keep raw pixels inside the worker. Consider native ORT/WinML or C++ video integration once measured startup, copies or packaging overhead justify it. The app can run on one machine with no daemon or service dependency.
+The future desktop shell can own worker supervision and export orchestration while the Python worker owns the Stage 1 database and engine API. Pass asset handles and timestamps, and keep raw pixels inside the worker. Consider a native integration once measured costs justify it. The app can run on one machine with no daemon or service dependency.
 
 ## Analysis stages
 
@@ -18,13 +32,13 @@ Rust owns project storage, scheduling, worker supervision, media access and expo
 8. Persist schema-versioned highlights with source identity, start/end, category and prompt, scores, evidence, backend, precision, model revision and fallback reason. Preserve user edits separately from computed results.
 9. Offer quick keyframe-aligned remux with clearly reported actual boundaries. Exact trims decode and encode with a tested high-quality profile. Preserve source aspect, timing, color metadata and audio sync, validate the written file, and atomically publish it. Probe before export and record any codec or HDR limitations.
 
-## State and resource control
+## Future state and resource control
 
 SQLite in WAL mode stores assets, stage runs, job leases, checkpoint ranges and results. Large immutable embedding chunks live as files alongside metadata. Write and validate each chunk, atomically rename it, then register it in a short transaction. Use unique stage keys and idempotent upserts. Reclaim expired leases on restart and discard incomplete temp files. Resume from the previous committed range with overlapping context and timestamp deduplication.
 
 Use content hash plus stream identity, preprocessing and model revision, precision, sampling configuration and stage implementation version as cache keys. Prompt/category and ranking version are downstream keys. An asset change invalidates its dependencies. Model downloads use process-safe locks, temp files, immutable revisions, expected sizes and digests. Share the optional model cache across projects and never put binaries in Git.
 
-Bound the frame queue by byte budget as well as item count, cap clip contexts and keep GPU execution concurrency at one until measured otherwise. Stream long timelines and spool scene metadata to storage. The research CLI currently retains a scene-start list in memory. It bounds frame batches and candidate evidence separately.
+Bound future decode and model queues by byte budget as well as item count, cap clip contexts and keep GPU execution concurrency at one until measured otherwise. Stage 1 runs synchronously with a bounded sample batch and stores scene starts in the database.
 
 Track queued, running, canceled, failed and complete states with work units per phase and an indeterminate state before totals are known. Check cancellation at packet, batch and checkpoint boundaries. The parent may terminate an unresponsive child after a grace period. Durable checkpoints make process death between stages recoverable. On provider errors record operator/runtime details and let policy select an explicit CPU retry. Keep partial failure distinct from completed output.
 

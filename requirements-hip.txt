@@ -1,0 +1,8 @@
+# RX 9070 XT (gfx1201), Windows x64, Python 3.12. Install from AMD's wheel index.
+torch[device-gfx1201]==2.15.0+rocm10.2.0
+torchvision[device-gfx1201]==0.29.2+rocm10.2.0
+rocm==10.2.0
+rocm-bootstrap==0.3.0
+rocm-sdk-core==10.2.0
+rocm-sdk-device-gfx1201==10.2.0
+rocm-sdk-libraries==10.2.0

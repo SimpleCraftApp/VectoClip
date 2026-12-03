@@ -1,0 +1,8 @@
+{
+  "windows": [
+    {"start_s": 80, "end_s": 140, "note": "Routine two-person interview before test footage"},
+    {"start_s": 225, "end_s": 300, "note": "Static interview and panel thumbnails"},
+    {"start_s": 2175, "end_s": 2250, "note": "Routine close-framed interview"}
+  ],
+  "highlights": []
+}

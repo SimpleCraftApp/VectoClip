@@ -26,3 +26,11 @@ The installed Python package metadata identifies the remaining pinned dependenci
 - The CPU PyTorch environment also pins BSD-family Jinja2, MarkupSafe, mpmath, NetworkX and SymPy, and MIT-licensed setuptools.
 
 The research media path exercised MPEG-4 Part 2 and H.264 decode and encode. The H.264 fixture uses x264 in the research wheel. Neither codec configuration has been cleared for an installer.
+
+## Stage 1 additions
+
+Stage 1 adds SQLite from the Python standard library, NumPy audio DSP, and code from this repository. SQLite is public domain. The audio path adds no pretrained checkpoint or runtime distribution. The reference HIP environment pins AMD PyTorch and torchvision wheels. Installed Torch metadata lists multiple third-party licenses, including BSD, MIT, Apache-2.0, Zlib, ISC and BSL. Several ROCm component wheels do not declare a license expression in package metadata. Treat each actual driver, redistributable library and kernel wheel separately. [SQLite copyright](https://sqlite.org/copyright.html) · [AMD deployment guidance](https://rocm.docs.amd.com/projects/install-on-windows/en/latest/conceptual/deployment-guidelines.html)
+
+AMD's Windows SDK deployment instructions describe separate commercial deployment dependencies. The legacy installer includes components subject to a no-redistribution agreement. This does not establish blanket permissions for the differently packaged 10.2 PyTorch wheels. For Stage 1, install the public wheels directly from AMD and keep them outside VectoClip distribution. Verify the exact redistribution terms and required notices with AMD before bundling any AMD binaries. [AMD Windows SDK manual](https://rocm.docs.amd.com/_/downloads/install-on-windows/en/develop/pdf/) · [ROCm 10.2 release notes](https://rocm.docs.amd.com/en/docs-10.2.0/about/release-notes.html)
+
+The validation corpus exercises Theora, H.264, VP9 and AV1 video and Vorbis, AAC or other audio depending on the asset. [The corpus manifest](../validation/sources.json) records attribution, license, source and digest for each input. Downloaded files and visual contact sheets stay outside Git.

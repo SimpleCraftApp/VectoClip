@@ -1,0 +1,47 @@
+{
+  "gameplay.ogv": {
+    "title": "0 A.D. - Gameplay Preview - Winter 2007",
+    "author": "Wildfire Games",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:0_A.D._-_Gameplay_Preview_-_Winter_2007.ogv",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/5/5d/0_A.D._-_Gameplay_Preview_-_Winter_2007.ogv",
+    "sha256": "1e94ee5bd8355e38317877d21af357edba5195e437574d8eafa76fecb6a605f3"
+  },
+  "elegy.webm": {
+    "title": "Elegy (2012), without audio variant",
+    "author": "Kenta Hiraku",
+    "license": "CC BY 3.0",
+    "license_url": "https://creativecommons.org/licenses/by/3.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Kenta_Hiraku_-_Elegy_(2012)_(without_audio_variant).webm",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/9/92/Kenta_Hiraku_-_Elegy_%282012%29_%28without_audio_variant%29.webm",
+    "sha256": "ce4044498f9504cbf24b81d6d1aa3b43c0cd7fab46277ea1ebde6b0fc2ac1941"
+  },
+  "ponko.webm": {
+    "title": "Tanuki Musume Ponko (2022), without audio variant",
+    "author": "zokune",
+    "license": "CC BY 3.0",
+    "license_url": "https://creativecommons.org/licenses/by/3.0/",
+    "page": "https://commons.wikimedia.org/wiki/File:Zokune_-_Tanuki_Musume_Ponko_(2022)_(without_audio_variant).webm",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/a/a8/Zokune_-_Tanuki_Musume_Ponko_%282022%29_%28without_audio_variant%29.webm",
+    "sha256": "2518a31682b57094f2d7dd574dd3e25edd3a9dda12e9a5e4adf089014aa2c1fe"
+  },
+  "steel.mov": {
+    "title": "Tears of Steel (2012), 720p original release",
+    "author": "Blender Foundation",
+    "license": "CC BY 3.0",
+    "license_url": "https://creativecommons.org/licenses/by/3.0/",
+    "page": "https://mango.blender.org/",
+    "download": "https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov",
+    "sha256": "efa9062d9cdb7a338e40ad530dfdf234806743f29ae6a1a136b97ece4e588e8f"
+  },
+  "nasa.webm": {
+    "title": "Hangout in Yuma; Orion Chute Test!",
+    "author": "NASA",
+    "license": "NASA public-domain government footage, per source",
+    "license_url": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+    "page": "https://commons.wikimedia.org/wiki/File:Hangout_in_Yuma%3B_Orion_Chute_Test%21.webm",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/c/cf/Hangout_in_Yuma%3B_Orion_Chute_Test%21.webm",
+    "sha256": "30b5088d85542f1252bd3917adbff6b834e2702fad9e85b2e5438aa325434617"
+  }
+}

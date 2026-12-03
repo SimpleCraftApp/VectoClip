@@ -1,0 +1,10 @@
+{
+  "windows": [
+    {"start_s": 15, "end_s": 42, "note": "Quiet set-up with the planter"},
+    {"start_s": 269, "end_s": 301, "note": "Origami farewell"}
+  ],
+  "highlights": [
+    {"start_s": 280, "end_s": 284, "category": "emotional", "note": "Hands meet quietly while offering the folded bird"},
+    {"start_s": 284.5, "end_s": 289, "category": "cinematic", "note": "The folded bird rises from the hand into the pool of light"}
+  ]
+}
