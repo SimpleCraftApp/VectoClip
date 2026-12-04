@@ -10,7 +10,7 @@ import sys
 import av
 
 from .engine import analyze, rerank
-from . import context_cli, editorial_cli
+from . import context_cli, editorial_cli, media_cli
 from .handoff import extract
 from .media import SECOND
 from .provider import ClipProvider, MODELS, model_snapshot, restore_provider
@@ -57,7 +57,7 @@ def scoring_args(parser):
 
 def parameters():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project", type=Path, default=Path("runs/project.sqlite3"))
+    parser.add_argument("--project", type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
     ingest = commands.add_parser("analyze", help="Analyze or resume a source and rank results")
     ingest.add_argument("video", type=Path)
@@ -92,6 +92,7 @@ def parameters():
     handoff.add_argument("--max-edge", type=int, default=512)
     context_cli.arguments(commands)
     editorial_cli.arguments(commands)
+    media_cli.arguments(parser, commands)
     return parser.parse_args()
 
 
@@ -115,6 +116,12 @@ def validated_config(args):
 
 def main():
     args = parameters()
+    settings = media_cli.configure(args)
+    if args.command in media_cli.COMMANDS:
+        result = media_cli.execute(args, settings, Control())
+        payload = result if isinstance(result, dict) else {"jobs": result}
+        print(json.dumps({"schema_version": 1, **payload}))
+        return
     if args.command in context_cli.COMMANDS:
         context_cli.execute(args, Control())
         return
@@ -194,5 +201,5 @@ if __name__ == "__main__":
         print("Canceled. Committed checkpoints are retained.", file=sys.stderr)
         raise SystemExit(130)
     except (ValueError, RuntimeError, OSError, sqlite3.Error, av.FFmpegError) as error:
-        print(f"Analysis failed: {error}", file=sys.stderr)
+        print(f"VectoClip: {error}", file=sys.stderr)
         raise SystemExit(1)

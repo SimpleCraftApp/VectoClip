@@ -8,8 +8,7 @@ from time import perf_counter
 
 import av
 import numpy as np
-from PIL import Image
-
+from .imaging import HLG, PQ, analysis_frame
 from .storage import CacheError, json_string, key, pack, read_checkpoint
 from .temporal import is_cut, motion_features, sampling_gap
 
@@ -36,6 +35,10 @@ class DecodeHealth:
                 break
             if packet is None:
                 break
+            # Ogg Theora can signal a repeated picture with an empty timed packet.
+            # Keep the next real frame's timestamp and let the display hold the previous frame.
+            if stream.codec_context.name == "theora" and not packet.size and packet.pts is not None:
+                continue
             try:
                 frames = packet.decode()
             except av.error.InvalidDataError as error:
@@ -59,7 +62,7 @@ def timestamp(frame):
 
 
 def probe(path, stream_index):
-    with av.open(str(path)) as container:
+    with av.open(str(path), options={"protocol_whitelist": "file"}) as container:
         streams = [s for s in container.streams.video
                    if not s.disposition & s.disposition.attached_pic]
         stream = next((s for s in streams if stream_index in (None, s.index)), None)
@@ -78,11 +81,21 @@ def probe(path, stream_index):
         }
 
 
+def analysis_transform(path, index, check):
+    # Keep existing SDR cache identities. Only rotated or HDR media need a new visual job.
+    health = DecodeHealth()
+    with closing(frames_after(path, index, None, health, check)) as frames:
+        frame, _ = next(frames, (None, None))
+        if frame is not None and (frame.rotation or frame.color_trc in (PQ, HLG)):
+            return {"version": 1, "rotation": frame.rotation, "transfer": frame.color_trc}
+    return None
+
+
 def frames_after(path, index, previous, health, check):
     # Demux seeks in stream ticks. Require the saved frame to appear on the
     # preroll path before trusting the following timestamps.
     for seek in ((True, False) if previous is not None else (False,)):
-        with av.open(str(path)) as container:
+        with av.open(str(path), options={"protocol_whitelist": "file"}) as container:
             stream = container.streams[index]
             stream.thread_type = "SLICE"
             stream.codec_context.thread_count = 2
@@ -191,10 +204,7 @@ def analyze_video(connection, job_id, path, media, config, provider, check, repo
                 state["scene"] = time
             gap = sampling_gap(config, motion, delta)
             if cut or state["last_sample"] is None or time - state["last_sample"] >= gap:
-                ratio = min(1, config["max_edge"] / max(frame.width, frame.height))
-                rgb = image_scaler.reformat(frame, width=max(1, round(frame.width * ratio)),
-                                           height=max(1, round(frame.height * ratio)), format="rgb24")
-                images.append(Image.fromarray(rgb.to_ndarray()))
+                images.append(analysis_frame(frame, config["max_edge"], image_scaler))
                 rows.append((job_id, time, frame.pts, str(frame.time_base), state["scene"],
                              delta, motion if not cut else 0., camera))
                 state["last_sample"] = time

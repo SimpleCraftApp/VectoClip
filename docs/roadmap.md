@@ -18,6 +18,9 @@ Stage 2C added bounded acoustic discovery, separately editable clip intervals an
 
 1. Obtain independent human review of short sports plays, multi-shot reactions and gameplay, with controls for repetitive sound and routine conversation. Record preferred edit ranges and source-level agreement before another detector tuning cycle.
 2. Improve candidate coverage in low-detail and long static scenes. Measure whether silent visual and audio-only proposals recover genuinely distinct events. Compare the resulting ranking with uniform and scene controls at comparable output durations.
-3. Validate exact trim and media export, rotation, color, HDR and audio sync before committing to desktop export behavior. Qualify AMD redistribution terms separately.
 
 The development targets remain 85% overall and 75% quiet/emotional recall at a 10% duration budget. Treat reviewed-window performance as a small-corpus diagnosis.
+
+## Stage 2D outcome
+
+The CLI now provides quick stream copy, precise output, selected-clip batches, same-source montages and request-driven previews. AMD AMF encoded H.264, HEVC and AV1 on the reference machine. The verified CPU HEVC path preserves tested HDR10 and HLG metadata. The research binary, production licensing, dynamic HDR and hardware beyond the reference AMD device remain open. [Media compatibility](stage-2d-media-compatibility.md) · [Windows benchmarks](stage-2d-export-benchmarks.md) · [Desktop worker contract](stage-2d-desktop-contract.md)
