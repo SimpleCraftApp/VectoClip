@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
@@ -6,6 +6,9 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { Timeline, type PreviewWindow, type PreviewData } from './timeline'
 import { CandidateList } from './candidates'
+import { PanelDivider } from './panel-divider'
+import { Icon } from './icons'
+import appIcon from '../src-tauri/icons/icon.png?no-inline'
 import { arrange, blank, duplicate, historyOf, length, mediaToSource, merge, move, record, redo, sourceToMedia,
   split, stamp, time, undo, update, validRange, type Cut, type EditState, type History } from './editor'
 import './style.css'
@@ -13,11 +16,13 @@ import './style.css'
 type Project = { path: string; source: string; missing: boolean; analysis_id?: string; thumbnail?: string; context_warning?:string; probe: {duration_s: number; video_stream: number; container_origin_s: number; container?:{bit_rate?:string}; decode:{origin_s:number}; streams: {index:number;codec_type:string;codec_name:string;width?:number;height?:number;tags?:{language?:string}}[]}; edits: Cut[]; editor?: EditState; options: Partial<Options>; discovery?: {ranked: Cut[]; editable?: Cut[]; candidates: Cut[]} }
 type Options = { category: string; prompt: string; backend: string; audio: boolean; context: boolean; sensitivity: string; limit: number; minimum: number; maximum: number; budget: number }
 type Settings = Record<string, string>
+type RecentProject = {path:string;source:string;thumbnail?:string;duration_s?:number;missing?:boolean}
 type Progress = { stage: string; processed_s: number; total_s: number | null; job_id?: string; item?: number }
 type Job = {id:string;state:string;error?:string;items?:{output:string;state:string;done_s:number}[]}
 type Encoder = {provider:string;codec:string;state:string}
 type Proxy = {path:string;mapping:{source_first_s:number;proxy_first_s:number;scale:number}}
 const channels: [string,string][] = [['auto','Automatic'],['aura','Aura / badass'],['action','Fighting / action'],['emotional','Emotional'],['cinematic','Epic / cinematic'],['custom','Custom search']]
+const settingsSections = ['General','Appearance','AI and performance','Playback','Export','Storage','Diagnostics','About']
 const defaults: Options = {category:'auto', prompt:'', backend:'auto', audio:false,context:false,sensitivity:'medium', limit:12, minimum:2, maximum:12,budget:0}
 const leaf = (value: string) => value.split(/[\\/]/).pop() || value
 const call = <T,>(operation: string, values: object = {}) => invoke<T>('worker',{request:{operation,...values}})
@@ -29,7 +34,7 @@ function Field({label, children}: {label:string;children:ReactNode}) {
 function App() {
   const [page,setPage] = useState('Home')
   const [settings,setSettings] = useState<Settings>({})
-  const [projects,setProjects] = useState<{path:string;source:string;thumbnail:string}[]>([])
+  const [projects,setProjects] = useState<RecentProject[]>([])
   const [project,setProject] = useState<Project>()
   const [options,setOptions] = useState<Options>(defaults)
   const [history,setHistory] = useState<History>(()=>historyOf(blank()))
@@ -47,6 +52,7 @@ function App() {
   const [progress,setProgress] = useState<Progress>()
   const [elapsed,setElapsed] = useState(0)
   const [error,setError] = useState('')
+  const [clipError,setClipError] = useState<{id:string;message:string}>()
   const [notice,setNotice] = useState('')
   const [diagnostic,setDiagnostic] = useState<object>()
   const [encoders,setEncoders] = useState<Encoder[]>([])
@@ -68,7 +74,15 @@ function App() {
   const [edge,setEdge] = useState(0)
   const [audio,setAudio] = useState('default')
   const [fallback,setFallback] = useState(false)
-  const [pane,setPane] = useState(270)
+  const [pane,setPane] = useState(242)
+  const [inspectorWidth,setInspectorWidth] = useState(285)
+  const [viewportWidth,setViewportWidth] = useState(() => window.innerWidth)
+  const [rightTab,setRightTab] = useState('Highlights')
+  const [preferenceTab,setPreferenceTab] = useState('General')
+  const [dropActive,setDropActive] = useState(false)
+  const [playing,setPlaying] = useState(false)
+  const [volume,setVolume] = useState(1)
+  const [muted,setMuted] = useState(false)
   const video = useRef<HTMLVideoElement>(null)
   const running = useRef(false)
   const currentProject = useRef('')
@@ -112,9 +126,9 @@ function App() {
     previewRevision.current++
     video.current?.pause()
     playback.current=null;pendingSeek.current=null;motion.current++
-    setProject(p);setHistory(historyOf(p.editor||{...blank(),edits:p.edits}));setActive('');setProxy(undefined);setPosition(0)
+    setProject(p);setHistory(historyOf(p.editor||{...blank(),edits:p.edits}));setActive('');setProxy(undefined);setPosition(0);setClipError(undefined)
     setPlayerError(false);setThumbs({});setJobs([]);setMarked([]);setRecovery('');setOptions({...defaults,backend:settings.backend||'auto',...p.options})
-    setPage('Workspace')
+    setRightTab('Highlights');setPage('Workspace')
   }
   async function chooseProject(path?:string) {
     if(running.current){setNotice('Cancel the current task before opening another project.');return}
@@ -138,7 +152,7 @@ function App() {
     const detach=listen<Progress>('worker-progress',({payload})=>{if(mounted)setProgress(payload)})
     void (async()=>{
       const initial=await invoke<{python?:string}>('first_use')
-      if(!initial.python){setPage('Settings');setError('Choose your Python 3.12 environment.');return}
+      if(!initial.python){setPage('Settings');setPreferenceTab('AI and performance');setError('Choose your Python 3.12 environment.');return}
       await work('Opening VectoClip',async()=>{
         const result=await call<{settings:Settings}>('settings')
         setSettings({...result.settings,python:result.settings.python||initial.python||''})
@@ -152,6 +166,8 @@ function App() {
   },[])
   useEffect(()=>{
     const detach=getCurrentWebview().onDragDropEvent(({payload})=>{
+      if(payload.type==='enter') setDropActive(true)
+      if(payload.type==='leave'||payload.type==='drop') setDropActive(false)
       if(payload.type==='drop' && payload.paths[0]){
         const first=payload.paths[0]
         if(first.toLowerCase().endsWith('.vclip.json')) void chooseProject(first)
@@ -161,23 +177,40 @@ function App() {
     return ()=>{void detach.then(fn=>fn())}
   },[settings.project_home])
   useEffect(()=>{document.documentElement.dataset.theme=settings.theme||'system'},[settings.theme])
+  useEffect(()=>{
+    const resize=()=>setViewportWidth(window.innerWidth)
+    window.addEventListener('resize',resize)
+    return ()=>window.removeEventListener('resize',resize)
+  },[])
 
-  const ranked=project?.discovery?.ranked||[]
-  const chosen=project?.discovery?.candidates||[]
-  const original=new Map(ranked.map(c=>[c.id,c]))
-  const refined=new Map([...(project?.discovery?.editable||[]),...chosen].map(c=>[c.id,c]))
-  const edited=new Map(edits.map(c=>[c.id,c]))
-  const candidates=[...ranked.map(c=>edited.get(c.id)||refined.get(c.id)||c),...edits.filter(c=>!original.has(c.id))].filter(c=>!c.deleted)
-  const selected=[...chosen.map(c=>edited.get(c.id)||{...c,selected:true}),...edits.filter(c=>!chosen.some(x=>x.id===c.id))]
-    .filter(c=>c.selected&&!c.deleted&&c.decision!=='irrelevant')
-  const selectedIds=new Set(selected.map(c=>c.id))
-  const ordered=arrange(selected,order)
-  const list=(lane==='Ranked'?candidates:lane==='Rejected'?candidates.filter(c=>c.decision==='irrelevant'):selected)
+  const compact=viewportWidth>780&&viewportWidth<=980
+  const discoveryMin=compact?184:202
+  const discoveryMax=compact?Math.floor(viewportWidth*.25):326
+  const inspectorMin=compact?208:236
+  const inspectorMax=compact?Math.floor(viewportWidth*.28):360
+  const discoveryWidth=Math.max(discoveryMin,Math.min(discoveryMax,pane))
+  const clipPanelWidth=Math.max(inspectorMin,Math.min(inspectorMax,inspectorWidth))
+
+  const {original,refined,edited,candidates,selected,selectedIds,ordered}=useMemo(()=>{
+    const ranked=project?.discovery?.ranked||[]
+    const chosen=project?.discovery?.candidates||[]
+    const original=new Map(ranked.map(c=>[c.id,c]))
+    const refined=new Map([...(project?.discovery?.editable||[]),...chosen].map(c=>[c.id,c]))
+    const edited=new Map(edits.map(c=>[c.id,c]))
+    const candidates=[...ranked.map(c=>edited.get(c.id)||refined.get(c.id)||c),...edits.filter(c=>!original.has(c.id))].filter(c=>!c.deleted)
+    const selected=[...chosen.map(c=>edited.get(c.id)||{...c,selected:true}),...edits.filter(c=>!chosen.some(x=>x.id===c.id))]
+      .filter(c=>c.selected&&!c.deleted&&c.decision!=='irrelevant')
+    return {original,refined,edited,candidates,selected,selectedIds:new Set(selected.map(c=>c.id)),ordered:arrange(selected,order)}
+  },[project?.discovery,edits,order])
+  const list=useMemo(()=>(lane==='Ranked'?candidates:lane==='Rejected'?candidates.filter(c=>c.decision==='irrelevant'):selected)
     .filter(c=>filter==='all'||c.category===filter)
     .filter((c,i,rows)=>!hideDuplicates||!rows.slice(0,i).some(other=>duplicate(c,other)))
-    .sort((a,b)=>sort==='timestamp'?a.start_s-b.start_s:sort==='duration'?length(b)-length(a):(b.relevance??-100)-(a.relevance??-100))
+    .sort((a,b)=>sort==='timestamp'?a.start_s-b.start_s:sort==='duration'?length(b)-length(a):(b.relevance??-100)-(a.relevance??-100)),
+    [lane,candidates,selected,filter,hideDuplicates,sort])
+  const timelineClips=useMemo(()=>candidates.filter(c=>c.decision!=='irrelevant'),[candidates])
   const clip=edited.get(active)||refined.get(active)||original.get(active)
   const duration=project?.probe.duration_s||video.current?.duration||0
+  const sourceVideo=project?.probe.streams.find(stream=>stream.index===project.probe.video_stream)
   const sourceOffset=project ? project.probe.decode.origin_s-project.probe.container_origin_s : 0
   const toMedia=(value:number)=>sourceToMedia(value,sourceOffset,proxy?.mapping)
   const toSource=(value:number)=>mediaToSource(value,sourceOffset,proxy?.mapping)
@@ -388,24 +421,30 @@ function App() {
     return ()=>window.removeEventListener('keydown',key)
   })
 
-  return <div className="app">
-    <header><div className="wordmark"><span className="mark">▶</span>VectoClip</div><nav aria-label="Main">
+  return <div className={dropActive?'app drop-active':'app'}>
+    <header><div className="wordmark"><img src={appIcon} width="25" height="25" alt=""/>VectoClip</div><nav aria-label="Main">
       {['Home','Workspace','Export','Settings'].map(name=><button key={name} aria-current={page===name?'page':undefined} disabled={!!busy||!project&&['Workspace','Export'].includes(name)} onClick={()=>name==='Export'?void showExport():name==='Home'?void work('Loading projects',async()=>{await recents();setPage('Home')}):setPage(name)}>{name}</button>)}
     </nav><span className="header-source">{project?leaf(project.source):'Windows development build'}</span></header>
+    {dropActive&&<div role="status" className="drop-overlay">Drop a video or VectoClip project to open it</div>}
     {(busy||error||notice)&&<div className={'status '+(error?'error':'')} role={error?'alert':'status'}>
       <span title={progress?.job_id}>{error||notice||`${busy} · ${progress?.stage.replaceAll('_',' ')||'starting'} · ${Math.floor(elapsed)} s`}</span>
       {busy&&<><progress aria-label="Worker progress" max={progress?.total_s||1} value={progress?.total_s?Math.min(progress.processed_s,progress.total_s):undefined}/><button onClick={()=>void invoke('cancel_worker')}>Cancel</button></>}
       {!busy&&<button onClick={()=>{setError('');setNotice('')}}>Dismiss</button>}
     </div>}
     {page==='Home'&&<main className="home"><div className="section-title"><div><h1>Projects</h1><p>Import a video to find, edit and export highlights.</p></div><button disabled={!!busy} onClick={()=>void chooseProject()}>Open project</button></div>
-      <div className="drop"><span className="drop-icon">＋</span><h2>Drop a video here</h2><button className="primary" disabled={!!busy} onClick={()=>void importVideo()}>New project</button></div>
-      <h2>Recent projects</h2>{!projects.length&&<p>No recent projects.</p>}
-      <div className="recents">{projects.map(p=><section key={p.path}><button className="recent" disabled={!!busy} onClick={()=>void chooseProject(p.path)}>{p.thumbnail&&<img src={media(p.thumbnail)} alt=""/>}<strong>{leaf(p.path).replace(/\.vclip\.json$/,'')}</strong><small>{leaf(p.source)}</small></button><button disabled={!!busy} onClick={()=>void work('Removing recent entry',async()=>{await call('forget',{project:p.path});await recents()})}>Remove from recent</button></section>)}</div>
+      <div className="drop"><div><h2>Start with a video</h2><p>Drop a video anywhere in this window or choose a file.</p></div><button className="primary" disabled={!!busy} onClick={()=>void importVideo()}>New project</button></div>
+      <h2>Recent projects</h2>{!projects.length&&<p className="empty">Projects you open or create appear here.</p>}
+      <div className="recents">{projects.map(p=><section key={p.path}><button className="recent" disabled={!!busy} onClick={()=>void chooseProject(p.path)}><span className="project-thumb">{p.thumbnail&&<img loading="lazy" src={media(p.thumbnail)} alt=""/>}</span><span className="project-identity"><strong>{leaf(p.path).replace(/\.vclip\.json$/,'')}</strong><small>{leaf(p.source)}{p.duration_s? ` · ${stamp(p.duration_s)}`:''}</small></span>{p.missing&&<small className="missing-source">Source missing</small>}</button><button disabled={!!busy} onClick={()=>void work('Removing recent entry',async()=>{await call('forget',{project:p.path});await recents()})}>Remove from recent</button></section>)}</div>
     </main>}
-    {page==='Workspace'&&project&&<main className="workspace" style={{gridTemplateColumns:`${pane}px minmax(300px,1fr) 285px`}}>
-      <aside><h2>Discovery</h2>
+    {page==='Workspace'&&project&&<main className="workspace" style={{'--discovery-width': `${discoveryWidth}px`, '--inspector-width': `${clipPanelWidth}px`} as CSSProperties}>
+      <aside className="discovery"><h2>Discovery</h2>
         <Field label="Highlight category"><select value={options.category} onChange={e=>updateOptions('category',e.target.value)}>{channels.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></Field>
-        {options.category==='custom'&&<Field label="Describe the moment"><textarea value={options.prompt} maxLength={500} onChange={e=>updateOptions('prompt',e.target.value)}/></Field>}
+        <Field label="Describe the moment"><textarea value={options.prompt} maxLength={500} placeholder="e.g. A quiet moment before the action" onChange={e=>setOptions(prev=>({...prev,category:'custom',prompt:e.target.value}))}/></Field>
+        <div className="discovery-actions">
+          <button className="primary wide" disabled={!!busy||project.missing} onClick={()=>void analyze(false)}>{project.analysis_id&&!project.discovery?'Resume analysis':'Analyze source'}</button>
+          <button className="wide" disabled={!!busy||!project.analysis_id} onClick={()=>void analyze(true)}>Search cached analysis</button>
+        </div>
+        <details className="disclosure"><summary>Analysis settings</summary>
         <Field label="Analysis backend"><select value={options.backend} onChange={e=>updateOptions('backend',e.target.value)}><option value="auto">Automatic</option><option value="cpu">CPU</option><option value="hip">AMD HIP</option></select></Field>
         <Field label="Sensitivity"><select value={options.sensitivity} onChange={e=>updateOptions('sensitivity',e.target.value)}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></Field>
         <Field label="Maximum clips"><input type="number" min={1} max={120} value={options.limit} onChange={e=>updateOptions('limit',+e.target.value)}/></Field>
@@ -413,40 +452,60 @@ function App() {
         <Field label="Output limit (0 = unlimited)"><input type="number" min={0} value={options.budget} onChange={e=>updateOptions('budget',+e.target.value)}/></Field>
         <label className="check"><input type="checkbox" checked={options.audio} onChange={e=>updateOptions('audio',e.target.checked)}/> Experimental audio cues</label>
         <label className="check" title="Requires the optional cached Qwen checkpoint"><input type="checkbox" checked={options.context} disabled={options.category!=='auto'} onChange={e=>updateOptions('context',e.target.checked)}/> Experimental Qwen review</label>
-        <button className="primary wide" disabled={!!busy||project.missing} onClick={()=>void analyze(false)}>{project.analysis_id&&!project.discovery?'Resume analysis':'Analyze source'}</button>
-        <button className="wide" disabled={!!busy||!project.analysis_id} onClick={()=>void analyze(true)}>Search cached analysis</button>
-        <Field label="Left panel width"><input type="range" min={210} max={340} value={pane} onChange={e=>setPane(+e.target.value)}/></Field>
         <button disabled={!!busy} onClick={()=>void recoveryStatus()}>Analysis status</button>{recovery&&<p>{recovery}</p>}
+        </details>
       </aside>
+      <PanelDivider label="Resize discovery panel" value={discoveryWidth} min={discoveryMin} max={discoveryMax} direction={1} resize={setPane}/>
       <section className="viewer">
-        <div className="viewer-top"><div><h2>{leaf(project.source)}</h2><small>{project.probe.streams.find(s=>s.index===project.probe.video_stream)?.codec_name.toUpperCase()} · {stamp(duration)} {proxy?'· Proxy':''}</small></div><div className="actions">
+        <div className="viewer-top"><div><h2 title={project.source}>{leaf(project.source)}</h2><small>{sourceVideo?.codec_name.toUpperCase()}{sourceVideo?.width&&sourceVideo.height?` · ${sourceVideo.width} × ${sourceVideo.height}`:''} {proxy?'· Proxy':''}</small></div><div className="actions">
           {proxy&&<button disabled={!!busy||project.missing} onClick={()=>void proxyFor()}>Proxy at playhead</button>}
           <button disabled={!!busy||project.missing} onClick={()=>{if(proxy){pendingSeek.current=position;setProxy(undefined);setPlayerError(false)}else void proxyFor(clip)}}>{proxy?'Use original':'Prepare proxy'}</button>
         </div></div>
-        <div className="monitor">{project.missing?<div><p>Source is missing. Relink the original or a byte-identical copy to keep edits and analysis.</p><button onClick={async()=>{const source=await open();if(typeof source==='string'){const result=await work('Relinking video',()=>call<Project>('relink',{project:project.path,source}));if(result)load(result)}}}>Relink source</button></div>:playerError?<div><p>This source cannot play in this WebView.</p><button disabled={!!busy} onClick={()=>void proxyFor(clip)}>Prepare playback proxy</button></div>:<video ref={video} key={proxy?.path||project.source} src={media(proxy?.path||project.source)} controls preload="metadata" onError={()=>setPlayerError(true)} onLoadedMetadata={()=>{setTracks(Array.from(playbackTracks()||[]));if(video.current)video.current.playbackRate=speed;if(pendingSeek.current!==null){seek(pendingSeek.current,true);pendingSeek.current=null}}} onTimeUpdate={timeUpdate}/>}</div>
-        <div className="transport"><button onClick={()=>video.current?.paused?play():video.current?.pause()}>Play / pause</button><span>{stamp(position)} / {stamp(duration)}</span>
-          <button title="Previous highlight ([)" onClick={()=>adjacent(-1)}>Previous</button><button title="Next highlight (])" onClick={()=>adjacent(1)}>Next</button>
-          <button title="Previous source frame (Left Arrow)" disabled={!!busy} onClick={()=>void frameStep(true)}>−1 frame</button><button title="Next source frame (Right Arrow)" disabled={!!busy} onClick={()=>void frameStep(false)}>+1 frame</button>
-          <button onClick={()=>void video.current?.requestFullscreen().catch(()=>{})}>Fullscreen</button>
+        <div className="monitor">{project.missing?<div><p>Source is missing. Relink the original or a byte-identical copy to keep edits and analysis.</p><button onClick={async()=>{const source=await open();if(typeof source==='string'){const result=await work('Relinking video',()=>call<Project>('relink',{project:project.path,source}));if(result)load(result)}}}>Relink source</button></div>:playerError?<div><p>This source cannot play in this WebView.</p><button disabled={!!busy} onClick={()=>void proxyFor(clip)}>Prepare playback proxy</button></div>:<video ref={video} key={proxy?.path||project.source} src={media(proxy?.path||project.source)} preload="metadata" onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} onError={()=>setPlayerError(true)} onLoadedMetadata={()=>{setTracks(Array.from(playbackTracks()||[]));if(video.current){video.current.playbackRate=speed;video.current.volume=volume;video.current.muted=muted;setPlaying(!video.current.paused)}if(pendingSeek.current!==null){seek(pendingSeek.current,true);pendingSeek.current=null}}} onTimeUpdate={timeUpdate}/>}</div>
+        <div className="transport"><button className="icon-button play-toggle" aria-label={playing?'Pause':'Play'} title={playing?'Pause (Space)':'Play (Space)'} disabled={project.missing||playerError} onClick={()=>video.current?.paused?play():video.current?.pause()}><Icon name={playing?'pause':'play'}/></button>
+          <output className="source-clock" aria-label="Source position" aria-live="off">{stamp(position)} <span>/ {stamp(duration)}</span></output>
+          <button className="icon-button" aria-label="Previous highlight" title="Previous highlight ([)" onClick={()=>adjacent(-1)}><Icon name="previous"/></button><button className="icon-button" aria-label="Next highlight" title="Next highlight (])" onClick={()=>adjacent(1)}><Icon name="next"/></button>
+          <button className="icon-button" aria-label="Previous source frame" title="Previous source frame (Left Arrow)" disabled={!!busy} onClick={()=>void frameStep(true)}><Icon name="back"/></button><button className="icon-button" aria-label="Next source frame" title="Next source frame (Right Arrow)" disabled={!!busy} onClick={()=>void frameStep(false)}><Icon name="forward"/></button>
+          <button className="icon-button" aria-label={muted?'Unmute':'Mute'} title={muted?'Unmute':'Mute'} disabled={project.missing||playerError} onClick={()=>{setMuted(!muted);if(video.current)video.current.muted=!muted}}><Icon name={muted?'muted':'volume'}/></button>
+          <input type="range" className="volume" aria-label="Playback volume" title="Playback volume" min={0} max={1} step={.05} value={volume} onChange={e=>{const level=+e.target.value;setVolume(level);if(video.current)video.current.volume=level}}/>
+          <button className="icon-button" aria-label="Fullscreen" title="Fullscreen" onClick={()=>void video.current?.requestFullscreen().catch(()=>{})}><Icon name="fullscreen"/></button>
           <Field label="Speed"><select value={speed} onChange={e=>{setSpeed(+e.target.value);if(video.current)video.current.playbackRate=+e.target.value}}>{[.5,1,1.5,2].map(rate=><option key={rate} value={rate}>{rate}×</option>)}</select></Field>
           <label><input type="checkbox" checked={loop} onChange={e=>setLoop(e.target.checked)}/> Loop clip</label>
           {tracks.length>1&&<Field label="Playback audio"><select defaultValue={tracks.findIndex(t=>t.enabled)} onChange={e=>{Array.from(playbackTracks()||[]).forEach((track,i)=>{track.enabled=i===+e.target.value})}}>{tracks.map((t,i)=><option key={i} value={i}>{t.label||`Track ${i+1}`}</option>)}</select></Field>}
         </div>
-        <Timeline source={project.path} duration={duration} position={position} clips={candidates.filter(c=>c.decision!=='irrelevant')} active={clip?.deleted?undefined:clip} inPoint={inPoint} outPoint={outPoint}
-          busy={!!busy} seek={seek} select={selectClip} trim={(cut,start,end)=>change(cut,{start_s:time(start),end_s:time(end)})} refresh={refreshTimeline} asset={media}/>
-        <div className="actions editing-tools">
-          <button title="Set In (I)" disabled={!!busy} onClick={()=>markPoint('inPoint')}>Set In</button><button title="Set Out (O)" disabled={!!busy} onClick={()=>markPoint('outPoint')}>Set Out</button>
-          <button disabled={!!busy||(inPoint===null&&outPoint===null)} onClick={()=>void saveHistory(record(history,{...history.present,inPoint:null,outPoint:null}))}>Clear marks</button>
-          <button disabled={!!busy||duration<=0||project.missing} onClick={manual}>Add manual clip</button>
-          <button title="Ctrl+Z" disabled={!!busy||!history.past.length} onClick={()=>void saveHistory(undo(history))}>Undo</button><button title="Ctrl+Shift+Z" disabled={!!busy||!history.future.length} onClick={()=>void saveHistory(redo(history))}>Redo</button>
+      </section>
+      <PanelDivider label="Resize inspector panel" value={clipPanelWidth} min={inspectorMin} max={inspectorMax} direction={-1} resize={setInspectorWidth}/>
+      <aside className="results">
+        <div className="inspector-tabs" aria-label="Right panel">{['Highlights','Clip','Montage'].map(name=>
+          <button key={name} aria-pressed={rightTab===name} onClick={()=>setRightTab(name)}>{name}</button>)}</div>
+      <div className="inspector-panel" hidden={rightTab!=='Highlights'}><div className="section-title"><h2>Highlights</h2><span>{selected.length} selected</span></div><div className="tabs">{['Selected','Ranked','Rejected'].map(t=><button aria-pressed={lane===t} key={t} onClick={()=>setLane(t)}>{t}</button>)}</div>
+        <details className="disclosure"><summary>Filters and batch actions</summary><div className="two"><Field label="Filter"><select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All categories</option>{channels.slice(1).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></Field><Field label="Sort"><select value={sort} onChange={e=>setSort(e.target.value)}><option value="relevance">Relevance</option><option value="timestamp">Timestamp</option><option value="duration">Duration</option></select></Field></div>
+        <label className="check"><input type="checkbox" checked={hideDuplicates} onChange={e=>setHideDuplicates(e.target.checked)}/> Hide near-duplicates</label>
+        <div className="actions"><button disabled={!!busy||!marked.length} onClick={()=>persist(candidates.filter(c=>marked.includes(c.id)).reduce((next,c)=>update(next,c,{selected:true,decision:c.decision==='irrelevant'?undefined:c.decision}),edits))}>Include marked</button><button disabled={!!busy||marked.length<2} onClick={mergeMarked}>Merge marked</button></div>
+        </details>
+        {list.length?<CandidateList clips={list} render={renderClip}/>:<p className="empty">{busy==='Analyzing source'||progress?.stage==='analyze'&&busy?'Analysis is running. Highlights appear here when it finishes.':project.discovery?'No clips in this view.':'Analyze the source to find highlights.'}</p>}
         </div>
-        {clip&&!clip.deleted&&<section className="edit"><h3>Clip boundaries</h3><form key={`${clip.id}-${clip.start_s}-${clip.end_s}-${clip.category}-${clip.name}-${clip.notes}`} onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget);const start=+String(data.get('start')),end=+String(data.get('end'));if(!validRange(start,end,duration)){setError('Choose a start and end within the source.');return}change(clip,{start_s:time(start),end_s:time(end),category:String(data.get('category')),name:String(data.get('name')).trim(),notes:String(data.get('notes')).trim()})}}>
-          <Field label="Start (seconds)"><input name="start" type="number" min={0} step={.000001} defaultValue={clip.start_s.toFixed(6)}/></Field><Field label="End (seconds)"><input name="end" type="number" min={0} step={.000001} defaultValue={clip.end_s.toFixed(6)}/></Field>
+        <div className="inspector-panel" hidden={rightTab!=='Clip'}>
+        {clip&&!clip.deleted&&<section className="edit"><div className="section-title"><h3>Clip boundaries</h3><span>{edited.has(clip.id)?original.has(clip.id)?'Edited':'Manual':refined.has(clip.id)?'Refined':'Original'}</span></div><form key={`${clip.id}-${clip.start_s}-${clip.end_s}-${clip.category}-${clip.name}-${clip.notes}`} onSubmit={e=>{
+          e.preventDefault()
+          const data=new FormData(e.currentTarget)
+          const start=+String(data.get('start')),end=+String(data.get('end'))
+          if(!validRange(start,end,duration)){
+            setClipError({id:clip.id,message:end<=start?'Out must be later than In.':'Keep In and Out within the source duration.'})
+            return
+          }
+          setClipError(undefined)
+          change(clip,{start_s:time(start),end_s:time(end),category:String(data.get('category')),name:String(data.get('name')).trim(),notes:String(data.get('notes')).trim()})
+        }}>
+          <Field label="In (seconds)"><input name="start" type="number" min={0} step={.000001} required aria-invalid={clipError?.id===clip.id} aria-describedby={clipError?.id===clip.id?'clip-boundary-error':undefined} defaultValue={clip.start_s.toFixed(6)}/></Field>
+          <Field label="Out (seconds)"><input name="end" type="number" min={0} step={.000001} required aria-invalid={clipError?.id===clip.id} aria-describedby={clipError?.id===clip.id?'clip-boundary-error':undefined} defaultValue={clip.end_s.toFixed(6)}/></Field>
+          {clipError?.id===clip.id&&<p className="field-error" id="clip-boundary-error" role="alert">{clipError.message}</p>}
+          <button className="primary" disabled={!!busy}>Save edit</button>
           <Field label="Category"><select name="category" defaultValue={clip.category}>{channels.slice(1,5).map(([id,label])=><option key={id} value={id}>{label}</option>)}{!channels.slice(1,5).some(c=>c[0]===clip.category)&&<option value={clip.category}>{clip.category}</option>}</select></Field>
-          <Field label="Clip name"><input name="name" maxLength={120} defaultValue={clip.name||''}/></Field><Field label="Feedback notes"><input name="notes" maxLength={4000} defaultValue={clip.notes||''}/></Field><button disabled={!!busy}>Save edit</button>
+          <Field label="Clip name"><input name="name" maxLength={120} defaultValue={clip.name||''}/></Field><Field label="Feedback notes"><input name="notes" maxLength={4000} defaultValue={clip.notes||''}/></Field>
         </form><div className="actions">
           <button onClick={()=>play(clip)}>Preview edit</button><button disabled={!original.has(clip.id)} onClick={()=>play(original.get(clip.id))}>Original</button><button disabled={!refined.has(clip.id)} onClick={()=>play(refined.get(clip.id))}>Refined</button>
-          <button disabled={!!busy||!original.has(clip.id)} onClick={()=>{const bounds=original.get(clip.id)!;change(clip,{start_s:bounds.start_s,end_s:bounds.end_s})}}>Restore original</button>
+          </div><details className="disclosure clip-actions"><summary>Clip actions</summary><div className="actions"><button disabled={!!busy||!original.has(clip.id)} onClick={()=>{const bounds=original.get(clip.id)!;change(clip,{start_s:bounds.start_s,end_s:bounds.end_s})}}>Restore original</button>
           <button disabled={!!busy} title="Split at playhead (S)" onClick={splitActive}>Split</button>
           <button disabled={!!busy} onClick={()=>{const id=crypto.randomUUID();persist([...edits,{...clip,id,origin_id:clip.origin_id||clip.id,name:`${clip.name||'Clip'} copy`,decision:undefined,selected:true}]);setActive(id)}}>Duplicate</button>
           <button disabled={!!busy} onClick={()=>{change(clip,{deleted:true,selected:false});setActive('')}}>Delete clip</button>
@@ -454,33 +513,41 @@ function App() {
         </div><div className="actions feedback">
           <button disabled={!!busy} aria-pressed={clip.decision==='useful'} onClick={()=>change(clip,{decision:'useful'})}>Useful</button><button disabled={!!busy} aria-pressed={clip.decision==='irrelevant'} onClick={()=>change(clip,{decision:'irrelevant',selected:false})}>Irrelevant</button>
           <button disabled={!!busy} onClick={()=>void feedback()}>Export feedback</button>
-        </div></section>}
+        </div></details></section>}
+        {!clip&&<p className="empty">Select a highlight or add a manual clip to edit its boundaries.</p>}
+        </div>
+        <div className="inspector-panel" hidden={rightTab!=='Montage'}>
         <section className="sequence"><div className="section-title"><h3>Montage sequence</h3><span>{ordered.length} clips · {stamp(totalOutput)}</span></div>
           <div className="actions"><button disabled={!ordered.length} onClick={()=>play(undefined,ordered)}>Preview sequence</button><button disabled={!!busy||!ordered.length} onClick={()=>persist(edits,[...selected].sort((a,b)=>a.start_s-b.start_s).map(c=>c.id))}>Chronological order</button></div>
           {ordered.length?<ol>{ordered.map((c,i)=><li key={c.id} data-clip={c.id} className={dropClip===c.id?'drop-target':''}>
-            <button className="drag-clip" title="Drag to reorder" aria-label="Drag clip to reorder" disabled={!!busy} onPointerDown={e=>{
+            <button className="icon-button drag-clip" title="Drag to reorder" aria-label="Drag clip to reorder" disabled={!!busy} onPointerDown={e=>{
               if(e.button!==0)return
               draggingClip.current=c.id;e.currentTarget.setPointerCapture(e.pointerId)
             }} onPointerMove={e=>{if(draggingClip.current)setDropClip((document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-clip]') as HTMLElement|null)?.dataset.clip||'')}}
               onPointerUp={e=>{const from=draggingClip.current;draggingClip.current='';setDropClip('')
                 const to=(document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-clip]') as HTMLElement|null)?.dataset.clip
                 if(from&&to&&from!==to)persist(edits,move(ordered.map(x=>x.id),from,to))
-              }} onPointerCancel={()=>{draggingClip.current='';setDropClip('')}}>⠿</button>
-            <button className="sequence-clip" onClick={()=>selectClip(c)}>{c.name||c.category} <small>{stamp(length(c))}</small></button>
-            <button disabled={!!busy||i===0} aria-label="Move clip up" onClick={()=>persist(edits,move(ordered.map(x=>x.id),c.id,ordered[i-1].id))}>↑</button>
-            <button disabled={!!busy||i===ordered.length-1} aria-label="Move clip down" onClick={()=>persist(edits,move(ordered.map(x=>x.id),c.id,ordered[i+1].id))}>↓</button>
-            <button disabled={!!busy} onClick={()=>change(c,{selected:false})}>Remove</button>
+              }} onPointerCancel={()=>{draggingClip.current='';setDropClip('')}}><Icon name="grip"/></button>
+            <button className="sequence-clip" title={c.name||c.category} onClick={()=>selectClip(c)}><span>{c.name||c.category}</span><small>{stamp(length(c))}</small></button>
+            <button className="icon-button" disabled={!!busy||i===0} title="Move clip up" aria-label="Move clip up" onClick={()=>persist(edits,move(ordered.map(x=>x.id),c.id,ordered[i-1].id))}><Icon name="up"/></button>
+            <button className="icon-button" disabled={!!busy||i===ordered.length-1} title="Move clip down" aria-label="Move clip down" onClick={()=>persist(edits,move(ordered.map(x=>x.id),c.id,ordered[i+1].id))}><Icon name="down"/></button>
+            <button className="icon-button" disabled={!!busy} title="Remove from montage" aria-label="Remove from montage" onClick={()=>change(c,{selected:false})}><Icon name="remove"/></button>
           </li>)}</ol>:<p>Select highlights or add a manual clip.</p>}
         </section>
-      </section>
-      <aside className="results"><div className="section-title"><h2>Highlights</h2><span>{selected.length} selected</span></div><div className="tabs">{['Selected','Ranked','Rejected'].map(t=><button aria-pressed={lane===t} key={t} onClick={()=>setLane(t)}>{t}</button>)}</div>
-        <div className="two"><Field label="Filter"><select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All categories</option>{channels.slice(1).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></Field><Field label="Sort"><select value={sort} onChange={e=>setSort(e.target.value)}><option value="relevance">Relevance</option><option value="timestamp">Timestamp</option><option value="duration">Duration</option></select></Field></div>
-        <label className="check"><input type="checkbox" checked={hideDuplicates} onChange={e=>setHideDuplicates(e.target.checked)}/> Hide near-duplicates</label>
-        <div className="actions"><button disabled={!!busy||!marked.length} onClick={()=>persist(candidates.filter(c=>marked.includes(c.id)).reduce((next,c)=>update(next,c,{selected:true,decision:c.decision==='irrelevant'?undefined:c.decision}),edits))}>Include marked</button><button disabled={!!busy||marked.length<2} onClick={mergeMarked}>Merge marked</button></div>
-        {list.length?<CandidateList clips={list} render={renderClip}/>:<p>{project.discovery?'No clips in this view.':'Analyze the source to find highlights.'}</p>}
+        </div>
       </aside>
+      <div className="timeline-dock">
+        <Timeline source={project.path} duration={duration} position={position} clips={timelineClips} selected={selectedIds} active={clip?.deleted?undefined:clip} inPoint={inPoint} outPoint={outPoint}
+          busy={!!busy} seek={seek} select={selectClip} trim={(cut,start,end)=>change(cut,{start_s:time(start),end_s:time(end)})} refresh={refreshTimeline} asset={media}/>
+        <div className="actions editing-tools">
+          <button title="Set In (I)" disabled={!!busy} onClick={()=>markPoint('inPoint')}>Set In</button><button title="Set Out (O)" disabled={!!busy} onClick={()=>markPoint('outPoint')}>Set Out</button>
+          <button disabled={!!busy||(inPoint===null&&outPoint===null)} onClick={()=>void saveHistory(record(history,{...history.present,inPoint:null,outPoint:null}))}>Clear marks</button>
+          <button disabled={!!busy||duration<=0||project.missing} onClick={()=>{manual();setRightTab('Clip')}}>Add manual clip</button>
+          <button title="Ctrl+Z" disabled={!!busy||!history.past.length} onClick={()=>void saveHistory(undo(history))}>Undo</button><button title="Ctrl+Shift+Z" disabled={!!busy||!history.future.length} onClick={()=>void saveHistory(redo(history))}>Redo</button>
+        </div>
+      </div>
     </main>}
-    {page==='Export'&&project&&<main className="settings"><h1>Export</h1><p>{selected.length} clips selected · {stamp(totalOutput)} source duration {estimatedBits>0?`· about ${(estimatedBits*totalOutput/8_000_000).toFixed(1)} MB`:''}. Outputs are published after validation.</p><div className="settings-grid"><section><h2>Output</h2>
+    {page==='Export'&&project&&<main className="settings export-page"><h1>Export</h1><p>{selected.length} clips selected · {stamp(totalOutput)} source duration {estimatedBits>0?`· about ${(estimatedBits*totalOutput/8_000_000).toFixed(1)} MB`:''}. Outputs are published after validation.</p><div className="settings-grid"><section><h2>Output</h2>
       <Field label="Output folder"><button onClick={async()=>{const path=await open({directory:true});if(typeof path==='string')setDestination(path)}}>{destination||settings.exports||'Choose folder'}</button></Field>
       <Field label="File layout"><select value={montage?'montage':'separate'} onChange={e=>setMontage(e.target.value==='montage')}><option value="separate">Separate clips</option><option value="montage">Ordered montage</option></select></Field>
       {montage&&ordered.length>1&&<ol>{ordered.map((c,i)=><li key={c.id}>{c.name||stamp(c.start_s)} <button disabled={i===0||!!busy} onClick={()=>persist(edits,move(ordered.map(item=>item.id),c.id,ordered[i-1].id))}>Move up</button></li>)}</ol>}
@@ -494,16 +561,30 @@ function App() {
       <Field label="Target bitrate (kb/s, 0 uses quality)"><input type="number" min={0} max={200000} step={100} value={bitrate} onChange={e=>setBitrate(+e.target.value)}/></Field></fieldset>
       <label className="check"><input type="checkbox" checked={fallback} onChange={e=>setFallback(e.target.checked)}/> {mode==='quick'?'Allow precise fallback':'Allow CPU fallback'}</label>
       <button className="primary" disabled={!!busy||!selected.length||project.missing} onClick={()=>void submitExport()}>Export selected clips</button></section>
-      <section><h2>Export queue</h2>{progress?.stage==='export'&&busy&&<div className="job"><strong>Encoding item {(progress.item??0)+1}</strong><p>{stamp(progress.processed_s)} / {stamp(progress.total_s||0)}</p></div>}{!jobs.length&&!busy&&<p>No exports for this project.</p>}{jobs.map(j=><div className="job" key={j.id}><strong>{j.state}</strong> <small>{j.id.slice(0,8)}</small>{j.error&&<p>{j.error}</p>}{j.items?.map(item=><p key={item.output}>{leaf(item.output)} · {item.state}{item.state==='complete'? ' · validated':''}</p>)}<div className="actions"><button disabled={!!busy} onClick={async()=>{const result=await work('Loading export',()=>call<Job>('export_status',{project:project.path,job:j.id}));if(result)setJobs(old=>old.map(x=>x.id===j.id?result:x))}}>Details</button>{j.state==='complete'?<button disabled={!!busy} onClick={()=>void work('Opening output folder',()=>call('open_folder',{project:project.path,job:j.id}))}>Open folder</button>:<button disabled={!!busy} onClick={async()=>{const result=await work('Resuming export',()=>call<Job>('export_resume',{project:project.path,job:j.id}));if(result)setJobs(old=>old.map(x=>x.id===j.id?result:x))}}>Resume</button>}</div></div>)}</section>
+      <section><h2>Export queue</h2>{progress?.stage==='export'&&busy&&<div className="job"><strong>Encoding item {(progress.item??0)+1}</strong><p>{stamp(progress.processed_s)} / {stamp(progress.total_s||0)}</p></div>}{!jobs.length&&!busy&&<p>No exports for this project.</p>}{jobs.map(j=><div className="job" key={j.id}><strong className="job-state" data-state={j.state}>{j.state==='complete'?'Validated':j.state}</strong> <small>{j.id.slice(0,8)}</small>{j.error&&<p>{j.error}</p>}{j.items?.map(item=><p key={item.output}>{leaf(item.output)} · {item.state}{item.state==='complete'? ' · validated':''}</p>)}<div className="actions"><button disabled={!!busy} onClick={async()=>{const result=await work('Loading export',()=>call<Job>('export_status',{project:project.path,job:j.id}));if(result)setJobs(old=>old.map(x=>x.id===j.id?result:x))}}>Details</button>{j.state==='complete'?<button disabled={!!busy} onClick={()=>void work('Opening output folder',()=>call('open_folder',{project:project.path,job:j.id}))}>Open folder</button>:<button disabled={!!busy} onClick={async()=>{const result=await work('Resuming export',()=>call<Job>('export_resume',{project:project.path,job:j.id}));if(result)setJobs(old=>old.map(x=>x.id===j.id?result:x))}}>Resume</button>}</div></div>)}</section>
     </div></main>}
-    {page==='Settings'&&<main className="settings"><h1>Settings</h1><div className="settings-grid"><section><h2>General</h2><Field label="Appearance"><select value={settings.theme||'system'} onChange={e=>setSettings({...settings,theme:e.target.value})}><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select></Field>
-      <Field label="Startup"><select value={settings.startup||'home'} onChange={e=>setSettings({...settings,startup:e.target.value})}><option value="home">Projects</option><option value="recent">Last project</option></select></Field><Field label="Language"><select value={settings.language||'en'} onChange={e=>setSettings({...settings,language:e.target.value})}><option value="en">English</option></select></Field>
-      <h2>Runtime and performance</h2>{[['python','Python 3.12'],['ffmpeg','FFmpeg'],['ffprobe','FFprobe']].map(([key,label])=><Field key={key} label={label}><span className="path-field"><input value={settings[key]||''} placeholder="Detect automatically" onChange={e=>setSettings({...settings,[key]:e.target.value})}/><button onClick={async()=>{const path=await open({filters:[{name:'Executable',extensions:['exe']}]});if(typeof path==='string')setSettings({...settings,[key]:path})}}>Browse</button></span></Field>)}
-      <Field label="Default analysis backend"><select value={settings.backend||'auto'} onChange={e=>setSettings({...settings,backend:e.target.value})}><option value="auto">Automatic</option><option value="cpu">CPU</option><option value="hip">AMD HIP</option></select></Field><p>Fast CLIP and optional Qwen review use locally installed model weights.</p>
-      <div className="actions"><button className="primary" disabled={!!busy} onClick={async()=>{const result=await work('Saving settings',()=>call('save_settings',{settings}));if(result)setNotice('Settings saved.')}}>Save settings</button><button disabled={!!busy} onClick={async()=>{const result=await work('Checking runtime',()=>call<object>('diagnostics'));if(result)setDiagnostic(result)}}>Check runtime</button><button disabled={!!busy} onClick={async()=>{const result=await work('Testing encoders',()=>call<{encoders:Encoder[]}>('capabilities'));if(result){setEncoders(result.encoders);setDiagnostic(result.encoders.map(({provider,codec,state})=>({provider,codec,state})))}}}>Test encoders</button></div></section>
-      <section><h2>Storage</h2>{[['project_home','Projects'],['model_cache','AI model cache'],['runtime_cache','Runtime downloads'],['temporary','Temporary files'],['thumbnails','Thumbnails'],['proxies','Preview proxies'],['exports','Export destinations']].map(([key,label])=><Field key={key} label={label}><span className="path-field"><input value={settings[key]||''} placeholder="Use worker default" onChange={e=>setSettings({...settings,[key]:e.target.value})}/><button onClick={async()=>{const path=await open({directory:true});if(typeof path==='string')setSettings({...settings,[key]:path})}}>Browse</button></span></Field>)}
-      <div className="actions"><button disabled={!!busy} onClick={async()=>{const result=await work('Reading storage',()=>call<object>('storage',{project:project?.path}));if(result)setDiagnostic(result)}}>Show disk usage</button><button disabled={!!busy||!project} onClick={async()=>{const result=await work('Cleaning project staging',()=>call<object>('clean',{project:project?.path}));if(result)setDiagnostic(result)}}>Clean project staging</button></div>
-      <h2>About</h2><p>VectoClip 0.3.0 · Internal development build</p><p>Made with ❤️ by SimpleCraft</p><p>Third-party notices are in the repository license audit.</p></section></div>{diagnostic&&<pre>{JSON.stringify(diagnostic,null,2)}</pre>}</main>}
+    {page==='Settings'&&<main className="settings preferences">
+      <div className="section-title page-heading"><h1>Settings</h1><button className="primary" disabled={!!busy} onClick={async()=>{const result=await work('Saving settings',()=>call('save_settings',{settings}));if(result)setNotice('Settings saved.')}}>Save settings</button></div>
+      <div className="preferences-layout">
+        <nav aria-label="Settings sections">{settingsSections.map(name=><button key={name} aria-current={preferenceTab===name?'page':undefined} onClick={()=>setPreferenceTab(name)}>{name}</button>)}</nav>
+        <div className="preferences-content">
+          <section hidden={preferenceTab!=='General'}><h2>General</h2><Field label="Startup"><select value={settings.startup||'home'} onChange={e=>setSettings({...settings,startup:e.target.value})}><option value="home">Projects</option><option value="recent">Last project</option></select></Field><Field label="Language"><select value={settings.language||'en'} onChange={e=>setSettings({...settings,language:e.target.value})}><option value="en">English</option></select></Field>
+      </section>
+          <section hidden={preferenceTab!=='Appearance'}><h2>Appearance</h2><Field label="Appearance"><select value={settings.theme||'system'} onChange={e=>setSettings({...settings,theme:e.target.value})}><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select></Field>
+      </section>
+          <section hidden={preferenceTab!=='AI and performance'}><h2>AI and performance</h2>{[['python','Python 3.12'],['ffmpeg','FFmpeg'],['ffprobe','FFprobe']].map(([key,label])=><Field key={key} label={label}><span className="path-field"><input value={settings[key]||''} placeholder="Detect automatically" onChange={e=>setSettings({...settings,[key]:e.target.value})}/><button onClick={async()=>{const path=await open({filters:[{name:'Executable',extensions:['exe']}]});if(typeof path==='string')setSettings({...settings,[key]:path})}}>Browse</button></span></Field>)}
+      <Field label="Default analysis backend"><select value={settings.backend||'auto'} onChange={e=>setSettings({...settings,backend:e.target.value})}><option value="auto">Automatic</option><option value="cpu">CPU</option><option value="hip">AMD HIP</option></select></Field><p>Fast CLIP and optional Qwen review use locally installed model weights.</p></section>
+          <section hidden={preferenceTab!=='Playback'}><h2>Playback</h2><p>Prepare a proxy in the workspace when the original cannot play. Export uses the original source.</p><button onClick={()=>setPreferenceTab('Storage')}>Preview proxy location</button></section>
+          <section hidden={preferenceTab!=='Export'}><h2>Export</h2><p>Test encoders on this computer before choosing a hardware encoder.</p><button onClick={()=>setPreferenceTab('Diagnostics')}>Encoder diagnostics</button></section>
+          <section hidden={preferenceTab!=='Storage'}><h2>Storage</h2>{[['project_home','Projects'],['model_cache','AI model cache'],['runtime_cache','Runtime downloads'],['temporary','Temporary files'],['thumbnails','Thumbnails'],['proxies','Preview proxies'],['exports','Export destinations']].map(([key,label])=><Field key={key} label={label}><span className="path-field"><input value={settings[key]||''} placeholder="Use worker default" onChange={e=>setSettings({...settings,[key]:e.target.value})}/><button onClick={async()=>{const path=await open({directory:true});if(typeof path==='string')setSettings({...settings,[key]:path})}}>Browse</button></span></Field>)}
+      <div className="actions"><button disabled={!!busy} onClick={async()=>{const result=await work('Reading storage',()=>call<object>('storage',{project:project?.path}));if(result)setDiagnostic(result)}}>Show disk usage</button><button disabled={!!busy||!project} onClick={async()=>{const result=await work('Cleaning project staging',()=>call<object>('clean',{project:project?.path}));if(result)setDiagnostic(result)}}>Clean project staging</button></div></section>
+          <section hidden={preferenceTab!=='Diagnostics'}><h2>Diagnostics</h2><div className="actions"><button disabled={!!busy} onClick={async()=>{const result=await work('Checking runtime',()=>call<object>('diagnostics'));if(result)setDiagnostic(result)}}>Check runtime</button><button disabled={!!busy} onClick={async()=>{const result=await work('Testing encoders',()=>call<{encoders:Encoder[]}>('capabilities'));if(result){setEncoders(result.encoders);setDiagnostic(result.encoders.map(({provider,codec,state})=>({provider,codec,state})))}}}>Test encoders</button></div></section>
+          <section hidden={preferenceTab!=='About'}><h2>About</h2><p>VectoClip 0.3.0 · Internal development build</p><p>Made with ❤️ by SimpleCraft</p><p>Third-party notices are in the repository license audit.</p></section>
+          {diagnostic&&(preferenceTab==='Diagnostics'||preferenceTab==='Storage')&&<pre>{JSON.stringify(diagnostic,null,2)}</pre>}
+        </div>
+      </div>
+    </main>}
+
   </div>
 }
 

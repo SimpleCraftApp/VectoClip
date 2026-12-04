@@ -224,7 +224,16 @@ class Desktop:
             for path in read(self.recents, []):
                 try:
                     project = self.project(path)
-                    projects.append({key: project.get(key) for key in ("source", "thumbnail")} | {"path": path})
+                    source = project.get("source")
+                    if not isinstance(source, str):
+                        continue
+                    projects.append({
+                        "path": path,
+                        "source": source,
+                        "thumbnail": project.get("thumbnail"),
+                        "duration_s": (project.get("probe") or {}).get("duration_s"),
+                        "missing": not path_of(source).is_file(),
+                    })
                 except (ValueError, OSError):
                     continue
             return {"projects": projects, "_assets": [p["thumbnail"] for p in projects if p["thumbnail"]]}

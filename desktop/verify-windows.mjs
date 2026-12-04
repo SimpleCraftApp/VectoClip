@@ -19,6 +19,7 @@ const project = join(directory, 'Demo.vclip.json')
 const port = 18800 + process.pid % 9000
 const binary = resolve('desktop/src-tauri/target/debug/vectoclip.exe')
 const editing = !!process.env.VECTOCLIP_VERIFY_EDITOR
+const design = !!process.env.VECTOCLIP_VERIFY_DESIGN
 const started = performance.now()
 const app = spawn(binary, [], {env:{...process.env,VECTOCLIP_DESKTOP_DATA:directory,
   WEBVIEW2_USER_DATA_FOLDER:join(directory,'webview'),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port} --autoplay-policy=no-user-gesture-required`},windowsHide:true})
@@ -63,13 +64,33 @@ try {
     throw new Error('Desktop worker remained busy')
   }
   const screenshot=async(name)=>writeFile(join(directory,name),Buffer.from((await command('Page.captureScreenshot',{format:'png'})).data,'base64'))
+  const theme=async(value)=>{
+    await js(`document.documentElement.dataset.theme=${JSON.stringify(value)}`)
+    await wait(180)
+  }
   await until("document.querySelector('h1')?.textContent==='Projects' && !document.querySelector('progress')")
   const startupMs=performance.now()-started
+  if(design)await screenshot('projects-empty-dark.png')
   if(editing){await phase('idle');await wait(650);await phase('import')}
   const created=await worker('new',{project,source:resolve(fixture)})
   assert.equal(created.schema_version,1)
-  await click('Settings');await click('Home')
+  await click('Settings')
+  if(design){
+    await click('Appearance')
+    await screenshot('settings-dark.png')
+    await js("(()=>{const s=document.querySelector('select:has(option[value=system])');s.value='light';s.dispatchEvent(new Event('change',{bubbles:true}))})()")
+    await wait(180)
+    await screenshot('settings-light.png')
+    await js("(()=>{const s=document.querySelector('select:has(option[value=system])');s.value='dark';s.dispatchEvent(new Event('change',{bubbles:true}))})()")
+  }
+  await click('Home')
   await until("document.querySelector('.recent')")
+  if(design){
+    await screenshot('projects-dark.png')
+    await theme('light')
+    await screenshot('projects-light.png')
+    await theme('dark')
+  }
   await js("document.querySelector('.recent').click()")
   await until("document.querySelector('.workspace') && !document.querySelector('progress')")
   await until("document.querySelector('video')?.readyState>=1 || document.body.innerText.includes('This source cannot play')")
@@ -81,19 +102,63 @@ try {
   const select = (label,value) => js(`(()=>{const element=[...document.querySelectorAll('label')].find(l=>l.firstElementChild?.textContent===${JSON.stringify(label)})?.querySelector('select');if(element){element.value=${JSON.stringify(value)};element.dispatchEvent(new Event('change',{bubbles:true}))}})()`)
   if(process.env.VECTOCLIP_VERIFY_BACKEND) await select('Analysis backend',process.env.VECTOCLIP_VERIFY_BACKEND)
   if(editing){
+    await js("document.querySelector('.discovery details').open=true")
     await js("[...document.querySelectorAll('label')].find(e=>e.textContent.includes('Experimental audio cues')).querySelector('input').click()")
+    await js("document.querySelector('.discovery details').open=false")
     await phase('analysis')
   }
+  if(design){
+    await screenshot('discovery-dark.png')
+    await theme('light')
+    await screenshot('discovery-light.png')
+    await theme('dark')
+  }
   await click('Analyze source')
+  if(design){
+    await until("document.querySelector('progress')")
+    await screenshot('analysis-dark.png')
+    await theme('light')
+    await screenshot('analysis-light.png')
+    await theme('dark')
+  }
   await until("document.body.innerText.includes('ranked candidates') && !document.querySelector('progress')")
   const analyzed=await worker('open',{project})
   const visual=JSON.parse(await readFile(join(dirname(project),'Demo.vclip.data','visual.json'),'utf8'))
+  if(design && analyzed.discovery.ranked.length){
+    await click('Ranked')
+    await until("document.querySelector('.clip-pick')")
+    await js("document.querySelector('.clip-pick').click()")
+    await until("document.querySelector('.timeline-film img')?.complete")
+    await screenshot('ranked-dark.png')
+    const markers=await js("document.querySelector('.timeline-clips').childElementCount")
+    const rankedIntervals=()=>js("[...document.querySelectorAll('.timeline-tools label')].find(e=>e.textContent.trim()==='Ranked intervals').querySelector('input').click()")
+    await rankedIntervals()
+    assert(await js("document.querySelector('.timeline-clips').childElementCount")>markers)
+    await rankedIntervals()
+    await js("document.querySelector('.discovery textarea').focus()")
+    await command('Input.insertText',{text:'An animal pauses before attempting to cross a fence'})
+    await until("document.querySelector('.discovery select').value==='custom'")
+    await click('Search cached analysis')
+    await until("document.body.innerText.includes('ranked candidates') && !document.querySelector('progress')")
+    assert.equal((await worker('open',{project})).analysis_id,analyzed.analysis_id)
+    await screenshot('cached-search-dark.png')
+    await select('Highlight category','auto')
+    await click('Search cached analysis')
+    await until("document.body.innerText.includes('ranked candidates') && !document.querySelector('progress')")
+  }
   await click('Add manual clip')
   await until("document.querySelector('input[name=start]') && !document.querySelector('progress')")
+  if(design){
+    await js("document.querySelector('input[name=end]').value='0'")
+    await click('Save edit')
+    await until("document.querySelector('[role=alert]')")
+    await screenshot('trim-error-dark.png')
+  }
   await js("document.querySelector('input[name=start]').value='0.500';document.querySelector('input[name=end]').value='2.500'")
   await click('Save edit')
   await until("!document.querySelector('progress')")
   assert((await worker('open',{project})).edits.some(c=>c.start_s===.5 && c.end_s===2.5))
+  await js("document.querySelector('.clip-actions').open=true")
   await click('Thumbnail')
   await until("!document.querySelector('progress')")
   let scrub
@@ -127,12 +192,13 @@ try {
     const feedback=await worker('feedback',{project,output:join(directory,'editorial-feedback.json')})
     assert.equal(feedback.count,2)
     assert((await worker('frame_step',{project,position:.51,backward:false})).position>.51)
-    await click('Chronological order');await until("!document.querySelector('progress')")
+    await click('Montage');await click('Chronological order');await until("!document.querySelector('progress')")
     const sequence=(await worker('open',{project})).editor.order
-    await js("document.querySelector('.sequence').scrollIntoView({block:'center'})")
-    const handles=await js("[...document.querySelectorAll('.drag-clip')].map(el=>{const r=el.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})")
+    await js("document.querySelector('.sequence').closest('.inspector-panel').scrollTo(0,0)")
+    const handles=await js("[...document.querySelectorAll('.drag-clip')].slice(0,2).map(el=>{const r=el.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})")
     if(handles.length>1){
       const [sx,sy]=handles[1],[tx,ty]=handles[0]
+      assert(await js(`document.elementFromPoint(${sx},${sy})?.closest('.drag-clip')!==null`),'The second montage grip must be visible')
       await command('Input.dispatchMouseEvent',{type:'mousePressed',x:sx,y:sy,button:'left',buttons:1,clickCount:1})
       await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:tx,y:ty,button:'left',buttons:1})
       await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:tx,y:ty,button:'left',buttons:0,clickCount:1})
@@ -140,6 +206,12 @@ try {
       assert.notDeepEqual((await worker('open',{project})).editor.order,sequence)
     }
     await screenshot('sequence-dark.png')
+    if(design){
+      await theme('light')
+      await screenshot('sequence-light.png')
+      await theme('dark')
+    }
+    await click('Clip')
     await js("document.querySelector('.source-timeline').scrollIntoView({block:'center'})")
     await until("document.querySelector('.timeline-film img')?.complete")
     const hasAudio=visual.audio?.state==='available'
@@ -149,6 +221,40 @@ try {
     }
   }
   await screenshot('workspace-dark.png')
+  let layout
+  if(design){
+    await js("document.querySelector('.clip-actions').open=false; document.querySelector('.workspace').scrollTo(0,0); document.querySelector('.inspector-panel:not([hidden])').scrollTo(0,0)")
+    await screenshot('timeline-dark.png')
+    await theme('light')
+    await screenshot('workspace-light.png')
+    await theme('dark')
+    const dimensions=[[1280,720,1],[1920,1080,1],[2560,1440,1],[1280,720,1.25],[1280,720,1.5],[1920,1080,1.5]]
+    layout=[]
+    for(const [width,height,scale] of dimensions){
+      await command('Emulation.setDeviceMetricsOverride',{width:Math.floor(width/scale),height:Math.floor(height/scale),deviceScaleFactor:scale,mobile:false})
+      await wait(100)
+      const measured=await js(`(()=>{
+        const app=document.querySelector('.app'), work=document.querySelector('.workspace'), viewer=document.querySelector('.viewer')
+        const inspector=document.querySelector('.results'), discovery=document.querySelector('.discovery')
+        return {width:innerWidth,height:innerHeight,scale:devicePixelRatio,
+          shellOverflow:app.scrollWidth-app.clientWidth,workspaceOverflow:work.scrollWidth-work.clientWidth,
+          inspectorOverflow:inspector.scrollWidth-inspector.clientWidth,discoveryOverflow:discovery.scrollWidth-discovery.clientWidth,
+          viewer:viewer.clientWidth,timeline:document.querySelector('.timeline-scroll').clientWidth}
+      })()`)
+      assert(measured.shellOverflow<2&&measured.workspaceOverflow<2,JSON.stringify(measured))
+      assert(measured.inspectorOverflow<2&&measured.discoveryOverflow<2,JSON.stringify(measured))
+      assert(measured.viewer>225&&measured.timeline>500,JSON.stringify(measured))
+      layout.push(measured)
+    }
+    await command('Emulation.clearDeviceMetricsOverride')
+    await wait(160)
+    const paneWidth=()=>js("document.querySelector('.discovery').offsetWidth")
+    const before=await paneWidth()
+    await js("document.querySelector('[aria-label=\"Resize discovery panel\"]').focus()")
+    await command('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowLeft',code:'ArrowLeft',windowsVirtualKeyCode:37})
+    await command('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowLeft',code:'ArrowLeft',windowsVirtualKeyCode:37})
+    assert.equal(await paneWidth(),before-12)
+  }
   await click('Export')
   await until("document.querySelector('h1')?.textContent==='Export' && !document.querySelector('progress')")
   if(process.env.VECTOCLIP_VERIFY_PROVIDER) await select('Encoder',process.env.VECTOCLIP_VERIFY_PROVIDER)
@@ -166,7 +272,8 @@ try {
     assert((await stat(item.output)).size>0)
     assert(item.result.validation.video.frames>0)
   }
-  await js("document.documentElement.dataset.theme='light'")
+  if(design)await screenshot('export-dark.png')
+  await theme('light')
   await screenshot('export-light.png')
   if(editing)await phase('finished')
   const compatibility=[]
@@ -184,7 +291,7 @@ try {
   const result={directory,startupMs,nativePlayback,usedProxy,analysisBackend:visual.video_execution.backend,
     analysisDevice:visual.video_execution.device,peakAnalysisBytes:visual.peak_process_ram_bytes,
     candidates:analyzed.discovery.ranked.length,exports:exportJob.items.length,encoder:exportJob.items[0].result.encoder,
-    engineElapsed:visual.run.elapsed_s,compatibility,scrub}
+    engineElapsed:visual.run.elapsed_s,compatibility,scrub,layout}
   if(process.env.VECTOCLIP_VERIFY_INTERRUPT){
     const recoveryProject=join(directory,'Interrupted.vclip.json')
     const interruptedOutput=join(directory,'interrupted-output')

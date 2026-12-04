@@ -1,5 +1,9 @@
 # Roadmap
 
+## Stage 5 outcome
+
+The Windows editor now has a compact discovery panel, a larger source monitor, a full-width timeline, and a dedicated inspector and montage view. Export and project status use the same light and dark design system. Follow-up milestones can use the existing editor and verification harness for broader accessibility, hardware and media testing. [Stage 5 report](stage-5-report.md)
+
 ## Stage 4 outcome
 
 The single-source timeline now supports frame navigation, zoom, filmstrip previews, trimming, nondestructive edits and ordered montage. Editorial feedback can be saved locally for independent review. Stage 5 is the dedicated visual design pass. Wider playback testing, editorial studies and commercial redistribution remain separate milestones. [Stage 4 report](stage-4-report.md)

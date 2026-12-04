@@ -11,6 +11,7 @@ export type PreviewData = {
 }
 type Props = {
   source: string; duration: number; position: number; clips: Cut[]; active?: Cut
+  selected: ReadonlySet<string>
   inPoint: number | null; outPoint: number | null; busy: boolean; seek: (time:number, final?:boolean)=>void
   select: (clip:Cut)=>void; trim: (clip:Cut, start:number, end:number)=>void
   refresh: (request:PreviewWindow)=>Promise<PreviewData | undefined>; asset: (path:string)=>string | undefined
@@ -27,6 +28,7 @@ export const Timeline = memo(function Timeline(p: Props) {
   const [zoom,setZoom] = useState(0)
   const [film,setFilm] = useState(true)
   const [wave,setWave] = useState(false)
+  const [ranked,setRanked] = useState(false)
   const [previews,setPreviews] = useState<PreviewData>({frames:[]})
   const [draft,setDraft] = useState<{start:number;end:number}>()
   const total = Math.max(.01,p.duration)
@@ -108,7 +110,8 @@ export const Timeline = memo(function Timeline(p: Props) {
     }
     if(finish)dragged.current=null
   }
-  const visible=p.clips.filter(c=>c.start_s<visibleEnd+.1&&c.end_s>=visibleStart-.1)
+  const visible=p.clips.filter(c=>c.start_s<visibleEnd+.1&&c.end_s>=visibleStart-.1
+    &&(ranked||p.selected.has(c.id)||c.id===p.active?.id))
   const envelope=previews.envelope
   return <section className="source-timeline" aria-label="Source timeline">
     <div className="timeline-tools">
@@ -116,6 +119,7 @@ export const Timeline = memo(function Timeline(p: Props) {
       <label>Zoom <input type="range" aria-label="Timeline zoom" min={0} max={14} value={zoom} onChange={e=>resize(+e.target.value)}/></label>
       <label><input type="checkbox" checked={film} onChange={e=>setFilm(e.target.checked)}/> Filmstrip</label>
       <label title="Uses cached audio summaries from an audio-enabled analysis"><input type="checkbox" checked={wave} onChange={e=>setWave(e.target.checked)}/> Waveform</label>
+      <label title="Also show suggestions that are outside the selected sequence"><input type="checkbox" checked={ranked} onChange={e=>setRanked(e.target.checked)}/> Ranked intervals</label>
     </div>
     <div ref={rail} className="timeline-scroll" onScroll={e=>setScroll(e.currentTarget.scrollLeft)}>
       <div className="timeline-body" style={{width:content}} onPointerDown={e=>handle(e,'playhead')}
@@ -129,10 +133,14 @@ export const Timeline = memo(function Timeline(p: Props) {
             viewBox={`0 0 ${envelope.peaks.length} 24`} style={{left:envelope.start_s*scale,width:(envelope.end_s-envelope.start_s)*scale}}>
           {envelope.peaks.map((peak,i)=><line key={i} x1={i+.5} x2={i+.5} y1={12-peak*11} y2={12+peak*11}/>)}
         </svg>:<small style={{left:scroll+8}}>No cached audio in this range</small>}</div>}
-        <div className="timeline-clips">{visible.map(c=><button key={c.id} title={`${c.name||c.category} · ${stamp(c.start_s)} – ${stamp(c.end_s)}`}
-          aria-label={`Seek to clip at ${stamp(c.start_s)}`} className={c.id===p.active?.id?'current':''}
-          style={{left:c.start_s*scale,width:Math.max(5,(c.end_s-c.start_s)*scale)}}
-          onPointerDown={e=>e.stopPropagation()} onClick={()=>p.select(c)}>{c.name||c.category}</button>)}</div>
+        <div className="timeline-clips">{visible.map(c=>{
+          const extent=Math.max(5,(c.end_s-c.start_s)*scale)
+          const name=c.name||c.category
+          return <button key={c.id} title={`${name} · ${stamp(c.start_s)} – ${stamp(c.end_s)}`}
+            aria-label={`Seek to ${name} at ${stamp(c.start_s)}`} className={c.id===p.active?.id?'current':''}
+            style={{left:c.start_s*scale,width:extent}} onPointerDown={e=>e.stopPropagation()}
+            onClick={()=>p.select(c)}>{extent>=72?name:''}</button>
+        })}</div>
         {[p.inPoint,p.outPoint].map((mark,i)=>mark!==null&&<span key={i} className="timeline-mark" style={{left:mark*scale}}>{i===0?'IN':'OUT'}</span>)}
         {p.active&&!p.busy&&(['start','end'] as const).map(part=>{
           const t=draft?.[part]??(part==='start'?p.active!.start_s:p.active!.end_s)
