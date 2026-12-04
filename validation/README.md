@@ -2,7 +2,11 @@
 
 [Stage 2A's manifest](stage2a.json) assigns each source title and all its reviewed windows to one split. Development uses three familiar Stage 1 sources, calibration uses a separate Stage 1 title, and held-out evaluation uses five new source titles. [The Stage 1 manifest](sources.json) supplies provenance and download URLs for inherited sources. The new titles cover a sports game, home footage, a video podcast, a dialogue-free anime short, and a live-action short built around restrained gestures.
 
+[Stage 2B's manifest](stage2b.json) adds two animation shorts that were not used to develop the detector. Provisional frame-inspected annotations were frozen before running Qwen on these titles. Independent annotations were unavailable. The earlier held-out split serves as regression data for Stage 2B.
+
 ## Acquire the pinned sources
+
+Use `validation/stage2b.json` as the manifest in the acquisition loop for the fresh Stage 2B titles.
 
 Run in PowerShell 7 from the repository root. Downloaded videos stay in the ignored `runs` directory. Read each source's licensing page before distributing any media.
 

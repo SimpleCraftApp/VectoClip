@@ -1,6 +1,6 @@
 # VectoClip
 
-SimpleCraft's local-first Windows 11 x64 video highlight engine. The CLI retrieves timestamped candidates using visual semantics, neighboring-frame evidence, motion and optional audio. Analysis and ranking work without speech recognition.
+SimpleCraft's local-first Windows 11 x64 video highlight engine. The CLI retrieves timestamped candidates with CLIP and can optionally use Qwen3-VL to review short, ordered frame sequences. Analysis and ranking work without speech recognition.
 
 ## Windows setup
 
@@ -64,6 +64,25 @@ A `--weights` JSON file can override prompts, thresholds and feature weights by 
 ```
 
 For the Stage 0 baseline, run `stage0.py` or `benchmark.py` using the same verified model files.
+
+## Local contextual analysis
+
+Use the HIP environment above for the measured reference configuration. Download the 4.26 GB Qwen3-VL 2B checkpoint once. The download checks SHA-256 for the weights and processor files. Contextual inference runs offline with an explicit backend and precision.
+
+```powershell
+& $hip -m vectoclip download-context-model --model 2b
+& $hip -m vectoclip --project runs/hip-project.sqlite3 analyze runs/sample.mp4 --backend hip --precision fp16 --retrieval context --mode temporal --top 500 --output runs/visual.json
+& $hip -m vectoclip --project runs/hip-project.sqlite3 context-plan runs/visual.json --output runs/context-plan.json
+& $hip -m vectoclip context-analyze runs/context-plan.json runs/sample.mp4 --backend hip --precision bf16 --cache runs/context.sqlite3 --budget-percent 10 --output runs/context.json
+```
+
+- **Fast** uses `analyze --quality fast`. **Balanced** reviews up to eight six-frame contexts. Use `--profile deep` on both contextual commands for up to twenty ten-frame contexts with denser sampling near each candidate.
+- Keep the visual report unbudgeted and use `--max-candidates` for the amount of VLM work. `--budget-percent` controls the final unique clip duration. `--pool fixed` isolates reranking of CLIP candidates. `--frames`, `--edge`, `--sampling` and `--input video` support context comparisons.
+- Use `--category emotional` to filter compatible cached evidence. `--custom "a silhouette steps into the light"` creates new evidence and selects custom matches by default. `--raw-output` exports generation attempts separately from validated results.
+- Repeat the command with the same `--cache` to resume after interruption. `--gpu-mib` defaults to 12,288 MiB. CPU contextual inference requires compatible torchvision in the CPU environment (`torchvision==0.24.1` for the CPU wheel above) and an explicit `--backend cpu --precision fp32`. The fast CPU path uses its existing dependencies.
+- The optional 4B checkpoint needs a separate 8.88 GB download. Use `download-context-model --model 4b` and choose `--model 4b` when analyzing the plan.
+
+[Stage 2B report](docs/stage-2b-report.md) · [Model comparison](docs/stage-2b-model-comparison.md) · [Accuracy](docs/stage-2b-accuracy.md) · [Benchmarks](docs/stage-2b-benchmarks.md)
 
 ## Optional model comparison and candidate handoff
 

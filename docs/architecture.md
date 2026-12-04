@@ -1,5 +1,15 @@
 # Architecture
 
+## Stage 2B contextual worker
+
+`context-plan` reads a completed Stage 2A report and the matching visual job. The fixed pool uses CLIP ranking. The broad pool alternates visual categories with quiet, motion, cut and timeline coverage lanes. Similar context windows are deduplicated. Both pools are capped by candidate count before inference. Final selection applies unique duration, overlap suppression and a quiet-category reservation after ranking.
+
+`context-analyze` uses one candidate at a time and loads one verified Qwen checkpoint lazily. The extractor seeks around the candidate within a bounded radius and can place additional samples in the proposed interval. Both input modes preserve display ordering and source PTS. Native video mode supplies explicit sample indexes on a microsecond clock and disables processor resampling. The runtime uses PyTorch SDPA, checks device residency and enforces a configurable HIP allocator limit. Generation checks cancellation between tokens and permits one retry for invalid reasoning.
+
+A separate SQLite WAL cache commits validated answers and raw generation attempts by candidate. The answer key covers source identity, frame contents and times, context bounds, model and runtime, precision, modality, prompt, schema and token limit. Frame bundles have independent checksums and can be reused across prompts and models. A changed category filter or final budget reuses generic cached evidence. Corrupt answer records regenerate and damaged frame directories are quarantined. A worker that stops before a commit resumes from the last durable candidate.
+
+CLIP ranks by visual relevance. VLM ranking uses an ordinal evidence score. The hybrid uses 30% CLIP rank and 70% VLM relevance. Refined selection also replaces the original boundaries with a clip derived from validated frame endpoints. The [reasoning schema](context-reasoning.schema.json) stores model identity, timestamped support, an evidence interval and a separate clip interval. Ground truth appears only in the evaluation and diagnostic scripts.
+
 ## Stage 2A semantic retrieval
 
 The pinned CLIP provider remains the default. Optional SigLIP 2 shares the same device checks and normalized-vector interface, with its own fixed-size image preprocessor, 64-token lowercase prompt preprocessing, checkpoint manifest and vector dimension. Model, precision and preprocessing changes create a new embedding job. Matching CLIP analyses continue to reuse Stage 1 jobs with the same configuration and runtime. Scoring changes version the downstream query identity and leave frame and text caches reusable.

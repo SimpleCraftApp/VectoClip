@@ -1,0 +1,13 @@
+{
+  "windows": [
+    {"start_s": 17, "end_s": 30, "note": "Mostly static face and pet insert"},
+    {"start_s": 80, "end_s": 101, "note": "Scarf, reaction, and departure"},
+    {"start_s": 108, "end_s": 125, "note": "Bed encounter"},
+    {"start_s": 172, "end_s": 198, "note": "Dissolve to resting pose and later credits"}
+  ],
+  "highlights": [
+    {"start_s": 86, "end_s": 94, "category": "emotional", "note": "Girl looks down and quietly clutches the pink cloth"},
+    {"start_s": 114, "end_s": 122, "category": "emotional", "note": "Two faces come close across the pink bed cover"},
+    {"start_s": 176, "end_s": 186, "category": "emotional", "note": "A close reaction dissolves into the girl resting beside the animal"}
+  ]
+}
