@@ -1,0 +1,14 @@
+{
+  "windows": [
+    {"start_s": 35, "end_s": 61, "note": "The resting figure and the approaching silhouette"},
+    {"start_s": 64, "end_s": 90, "note": "Paw, small companion and recovery"},
+    {"start_s": 97, "end_s": 109, "note": "Contrasting silhouette and light"},
+    {"start_s": 125, "end_s": 139, "note": "Return to the forest"}
+  ],
+  "highlights": [
+    {"start_s": 46, "end_s": 52, "category": "aura", "note": "The dark animal approaches and fills the frame opposite the resting figure"},
+    {"start_s": 67, "end_s": 73, "category": "emotional", "note": "The small companion approaches the figure's visibly wrapped foreleg"},
+    {"start_s": 79, "end_s": 85, "category": "emotional", "note": "The prone figure raises its body and returns to standing"},
+    {"start_s": 127, "end_s": 132, "category": "cinematic", "note": "The stark palette gives way to a warm-colored forest"}
+  ]
+}
