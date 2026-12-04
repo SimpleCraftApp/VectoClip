@@ -85,6 +85,7 @@ class Backend:
                 reader = Thread(target=read, daemon=True)
                 reader.start()
                 deadline = monotonic() + timeout if timeout else None
+                last_advance, latest_time = monotonic(), -1.
                 data = []
                 size = 0
                 try:
@@ -92,6 +93,8 @@ class Backend:
                         check()
                         if deadline and monotonic() >= deadline:
                             raise RuntimeError("Media tool timed out")
+                        if is_encode and monotonic() - last_advance > 90:
+                            raise RuntimeError("The encoder stopped advancing for 90 seconds. Try a different export profile.")
                         try:
                             line = queue.get(timeout=.10)
                         except Empty:
@@ -101,6 +104,8 @@ class Backend:
                         if is_encode:
                             output.append(line)
                             if (seconds := progress_seconds(line)) is not None:
+                                if seconds > latest_time:
+                                    latest_time, last_advance = seconds, monotonic()
                                 progress(seconds)
                         else:
                             size += len(line)

@@ -212,7 +212,7 @@ def x265_hdr(side):
     return flags
 
 
-def codec_flags(profile, info, suffix, *, intermediate=False):
+def codec_flags(profile, info, suffix, audio, *, intermediate=False):
     provider, codec = profile["provider"], profile["codec"]
     video = info["video"]
     color = output_color(profile, info)
@@ -252,8 +252,13 @@ def codec_flags(profile, info, suffix, *, intermediate=False):
         flags += ["-preset", "fast", "-x265-params", ":".join(params)]
     if encoder == "libsvtav1":
         flags += ["-preset", "8", "-svtav1-params", "lp=4"]
-    return [*flags, *color_flags(color), "-c:a", "libopus" if suffix == ".webm" else "aac",
-            "-b:a", f"{profile['audio_kbps']}k"]
+    audio_encoder = "libopus" if suffix == ".webm" else "aac"
+    # FFmpeg 9.1's default AAC coder can loop on high-bitrate mono frames
+    # containing a cut across silence. Keep the requested bitrate.
+    mono_flags = [flag for i, track in enumerate(audio) if track.get("channels") == 1
+                  and audio_encoder == "aac" and profile["audio_kbps"] >= 192
+                  for flag in (f"-aac_coder:a:{i}", "fast")]
+    return [*flags, *color_flags(color), "-c:a", audio_encoder, "-b:a", f"{profile['audio_kbps']}k", *mono_flags]
 
 
 def geometry(profile, info):
@@ -378,9 +383,10 @@ def precise_args(source, info, start, end, audio, target, profile, *, intermedia
     relative = start - info["container_origin_s"]
     seek = ["-ss", f"{relative - 5:.6f}"] if relative > 10 else []
     return ["-xerror", "-copyts", *seek, *local_input(source),
-            *source_filters(profile, info, start, end, audio, montage=intermediate), "-map_chapters", "-1",
+            *source_filters(profile, info, start, end, audio, montage=intermediate),
+            "-map_chapters", "-1",
             "-map_metadata", "-1", "-fps_mode", "passthrough", "-enc_time_base:v", "1:1000000",
-            *codec_flags(profile, info, target.suffix.lower(), intermediate=intermediate),
+            *codec_flags(profile, info, target.suffix.lower(), audio, intermediate=intermediate),
             *(["-tag:v", "hvc1"] if profile["codec"] == "hevc" and target.suffix.lower() in (".mp4", ".mov") else []),
             "-t", f"{end-start:.6f}", "-f", "nut" if intermediate else CONTAINERS[target.suffix.lower()],
             "-y", target]
@@ -451,7 +457,7 @@ def run_montage(backend, source, info, clips, audio, target, scratch, profile, c
     suffix = target.suffix.lower()
     backend.command(["-xerror", "-f", "concat", "-safe", "1", *local_input(listing), *mapping,
                      "-fps_mode", "passthrough", "-enc_time_base:v", "1:1000000",
-                     *codec_flags(profile, info, suffix), "-f", CONTAINERS[suffix], "-y", target],
+                     *codec_flags(profile, info, suffix, audio), "-f", CONTAINERS[suffix], "-y", target],
                     check=check, progress=lambda value: progress((duration + value) / 2))
     validation = validate_precise(backend, target, info, profile, audio, duration, check)
     return {"mode": "precise", "encoder": ENCODERS[profile["provider"]][profile["codec"]],

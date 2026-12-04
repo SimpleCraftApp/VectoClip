@@ -1,5 +1,20 @@
 # VectoClip
 
+## Windows desktop development build
+
+Install the Windows Tauri prerequisites, then build the shell from this checkout. The shell uses an existing Python 3.12 VectoClip environment and separately installed FFmpeg and FFprobe. It does not install models or media runtimes.
+
+```powershell
+Set-Location desktop
+npm ci
+npm run build
+cargo build --locked --manifest-path src-tauri/Cargo.toml
+```
+
+Double-click `Launch VectoClip.vbs` in the repository root after building. In Settings, select the inference environment and the two media executables, then save and check the runtime. The development executable expects this checkout to stay at the build path. Select independent storage folders in Settings for working on a second drive.
+
+[Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) · [Stage 3 report](docs/stage-3-report.md) · [Desktop architecture](docs/stage-3-desktop-architecture.md) · [Known issues](docs/stage-3-known-issues.md)
+
 SimpleCraft's local-first Windows 11 x64 video highlight engine. The CLI retrieves timestamped candidates with CLIP and can optionally use Qwen3-VL to review short, ordered frame sequences. Analysis and ranking work without speech recognition.
 
 ## Windows setup
