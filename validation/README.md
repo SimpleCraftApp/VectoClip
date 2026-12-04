@@ -4,6 +4,8 @@
 
 [Stage 2B's manifest](stage2b.json) adds two animation shorts that were not used to develop the detector. Provisional frame-inspected annotations were frozen before running Qwen on these titles. Independent annotations were unavailable. The earlier held-out split serves as regression data for Stage 2B.
 
+[Stage 2B.1's manifest](stage2b1.json) adds *Little Hope* and *Mira's Journal*. Commit `18adb3b` freezes the titles, media digests, reviewed windows and provisional annotations before detector scoring. Both earlier splits are regression data for Stage 2B.1. For these sources, substitute `validation/stage2b1.json` in the acquisition loop below.
+
 ## Acquire the pinned sources
 
 Use `validation/stage2b.json` as the manifest in the acquisition loop for the fresh Stage 2B titles.
@@ -33,6 +35,12 @@ foreach ($item in $catalog) {
 2. For each reviewed window, record `start_s`, `end_s` and a note. Store a separate `highlights` list, with `start_s`, `end_s`, `category` and an observation. Use `aura`, `action`, `emotional` or `cinematic`. An empty list marks a negative-only evaluation slice. Use source-relative seconds and keep intervals within their reviewed window.
 3. Ask at least two human reviewers to work independently from the source, without retrieval scores or each other's labels. Preserve their original label files and adjudicate disagreements into a separate reference set. Record reviewer independence and agreement. Stage 2A's new labels were drafted from frame inspection by the assistant, without independent human review or agreement estimates. The timestamp boundaries and editorial categories are provisional.
 4. Freeze the revised annotation revision before rerunning evaluation. Always assign alternate renditions, excerpts and recuts of a source to the same split.
+
+## Independent candidate review
+
+Have reviewers label complete windows before displaying scores, categories or model explanations. Use `python stage2a_eval.py inspect` to make a timestamped contact sheet, and play the original video around the draft endpoints. Record an observable change and the minimum editorially usable start and end. Mark genuinely ambiguous scenes as a separate note. Preserve negative-only windows.
+
+On a separate pass, sample candidates in a fixed order from each method with model identity and rank hidden. Export the exact ordered frames with `python -m vectoclip extract` or open the cached JPEG bundle. First review visible content, then reveal the model description and cited frame IDs. Record a status for each field using `supported`, `contradicted`, `unverifiable`, or `copied prompt`. Mark the evidence complete only if the cited frames show all material parts of the claim. Record category agreement and acceptable edit bounds separately. Publish denominators and assistant-versus-human provenance, keep both independent reviewers' original records, and resolve disagreements without moving other titles between splits.
 
 ```powershell
 python stage2a_eval.py inspect runs/corpus/hands.webm --start 74 --end 100 --step 1 --output runs/hands-review.jpg

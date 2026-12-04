@@ -6,20 +6,25 @@ import signal
 import sys
 
 from stage0 import atomic_json
-from .candidates import PROFILES, plan, validate_profile
-from .contextual import run
+from .advisory import RANKINGS, diverse_select
+from .candidates import PROFILES, adaptive_plan, plan, validate_profile
+from .contextual import run, select
+from .reasoning import PROMPT_STYLES
 from .scoring import CATEGORIES
 from .storage import project
 from .vlm import MODELS, Qwen, download
 
-COMMANDS = ("context-plan", "context-analyze", "download-context-model")
+COMMANDS = ("context-plan", "context-analyze", "context-select", "download-context-model")
 
 
 def arguments(commands):
     planner = commands.add_parser("context-plan", help="Plan a bounded shortlist from a cached visual job")
     planner.add_argument("analysis", type=Path)
-    planner.add_argument("--pool", choices=["broad", "fixed"], default="broad")
+    planner.add_argument("--pool", choices=["adaptive", "broad", "fixed"], default="adaptive")
     planner.add_argument("--output", type=Path, required=True)
+    selection = commands.add_parser("context-select", help="Select from a cached visual plan without running a VLM")
+    selection.add_argument("plan", type=Path)
+    selection.add_argument("--output", type=Path, required=True)
     inference = commands.add_parser("context-analyze", help="Run or resume local VLM analysis of a plan")
     inference.add_argument("plan", type=Path)
     inference.add_argument("media", type=Path)
@@ -32,9 +37,12 @@ def arguments(commands):
     inference.add_argument("--input", choices=["images", "video"], default="images")
     inference.add_argument("--gpu-mib", type=int, default=12288)
     inference.add_argument("--custom")
-    inference.add_argument("--category", choices=[*CATEGORIES, "custom"])
-    inference.add_argument("--ranking", choices=["clip", "vlm", "hybrid", "refined"], default="refined")
-    inference.add_argument("--budget-percent", type=float, default=10.)
+    inference.add_argument("--ranking", choices=["clip", "vlm", "hybrid", "refined", *RANKINGS], default="bounded")
+    inference.add_argument("--prompt-style", choices=PROMPT_STYLES, default="direct")
+    for parser, default in ((inference, "greedy"), (selection, "diverse")):
+        parser.add_argument("--selector", choices=["greedy", "diverse"], default=default)
+        parser.add_argument("--budget-percent", type=float, default=10.)
+        parser.add_argument("--category", choices=[*CATEGORIES, "custom"])
     inference.add_argument("--max-new-tokens", type=int)
     inference.add_argument("--frames", type=int)
     inference.add_argument("--edge", type=int)
@@ -67,6 +75,25 @@ def execute(args, control):
     if args.command == "download-context-model":
         print(download(args.model)[0])
         return
+    if args.command == "context-select":
+        if args.output.resolve() == args.plan.resolve() or not 0 < args.budget_percent <= 100:
+            raise ValueError("Use a separate output path and a budget greater than 0% and at most 100%")
+        document = json.loads(args.plan.read_text(encoding="utf-8"))
+        if document.get("plan_version") != 1:
+            raise ValueError("Use a context plan")
+        ranked = document.get("visual_candidates")
+        if ranked is None:
+            ranked = [c for c in document["candidates"] if c["provenance"].get("origin") == "clip"]
+        ranked = sorted(ranked, key=lambda c: (-c["relevance"], c["timestamp_s"], c["id"]))
+        duration = document["media"]["duration_s"]
+        fraction = args.budget_percent / 100
+        picks = (diverse_select(ranked, duration * fraction, args.category) if args.selector == "diverse"
+                 else select(ranked, duration, fraction, args.category))
+        result = {name: document[name] for name in ("schema_version", "job_id", "source_sha256", "media", "model")}
+        result.update(candidates=picks, final_fraction=fraction, selector=args.selector)
+        atomic_json(args.output, result)
+        print(json.dumps({"candidates": len(picks), "output": str(args.output)}))
+        return
     profile = contextual_profile(args)
     if args.command == "context-plan":
         database = args.project.resolve()
@@ -75,7 +102,8 @@ def execute(args, control):
             raise ValueError("Plan output overlaps the project or visual report")
         report = json.loads(args.analysis.read_text(encoding="utf-8"))
         with project(args.project, writable=False) as connection:
-            result = plan(connection, report, profile, broad=args.pool == "broad")
+            result = (adaptive_plan(connection, report, profile) if args.pool == "adaptive"
+                      else plan(connection, report, profile, broad=args.pool == "broad"))
         atomic_json(args.output, result)
         print(json.dumps({"candidates": len(result["candidates"]), "output": str(args.output)}))
         return
@@ -103,7 +131,7 @@ def execute(args, control):
         signal.signal(signal.SIGBREAK, control.cancel)
     result = run(plan_data, source, args.cache, provider, profile, args.custom, control.check, progress,
                  fraction=args.budget_percent / 100, category=category,
-                 raw_output=args.raw_output, mode=args.ranking)
+                 raw_output=args.raw_output, mode=args.ranking, prompt_style=args.prompt_style, selector=args.selector)
     atomic_json(args.output, result)
     print(json.dumps({"candidates": len(result["candidates"]), "reviewed": result["reviewed"],
                       "output": str(args.output)}))

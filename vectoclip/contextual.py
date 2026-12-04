@@ -12,11 +12,12 @@ import av
 from PIL import Image
 
 from stage0 import atomic_json, digest, peak_ram
+from .advisory import advisory_rankings, diverse_select
 from .candidates import validate_profile
 from .engine import assert_unchanged, identify
 from .handoff import extract
 from .media import SECOND
-from .reasoning import CUSTOM_PROMPT_VERSION, InvalidReasoning, PROMPT_VERSION, SCHEMA_VERSION, instruction, parse
+from .reasoning import InvalidReasoning, SCHEMA_VERSION, evidence_instruction, parse, prompt_identity
 from .retrieval import union_duration
 from .scoring import overlap
 from .storage import json_string, key, writer_lock
@@ -139,7 +140,7 @@ def select(ranked, duration, fraction, category=None):
 
 
 def run(plan, source, db_path, provider, profile, custom, check, progress, *,
-        fraction=.10, category=None, raw_output=None, mode="refined"):
+        fraction=.10, category=None, raw_output=None, mode="refined", prompt_style="legacy", selector="greedy"):
     validate_profile(profile)
     if plan.get("plan_version") != 1 or len(plan["candidates"]) > profile.candidates:
         raise ValueError("Candidate plan is invalid or exceeds the contextual profile")
@@ -147,7 +148,7 @@ def run(plan, source, db_path, provider, profile, custom, check, progress, *,
         raise ValueError("Final duration fraction must be greater than zero and at most one")
     if custom and len(custom) > 512:
         raise ValueError("Custom search may contain at most 512 characters")
-    prompt_version = CUSTOM_PROMPT_VERSION if custom else PROMPT_VERSION
+    prompt_version = prompt_identity(prompt_style, custom)
     began = perf_counter()
     progress("identify", 0, None)
     identified = identify(source, check)
@@ -199,13 +200,14 @@ def run(plan, source, db_path, provider, profile, custom, check, progress, *,
                         check()
                         started = perf_counter()
                         text, breakdown = provider.generate(
-                            instruction(frames, custom, attempt > 1), frames, images,
+                            evidence_instruction(frames, custom, attempt > 1, prompt_style), frames, images,
                             profile.new_tokens, check)
                         timings["inference_s"] += perf_counter() - started
                         timings["generation_attempts"] += 1
                         failure = None
                         try:
-                            reasoning = parse(text, candidate, frames, provider.identity, bool(custom))
+                            reasoning = parse(text, candidate, frames, provider.identity, bool(custom),
+                                              compact=prompt_style != "legacy")
                         except InvalidReasoning as error:
                             failure = str(error)
                         with connection:
@@ -234,7 +236,14 @@ def run(plan, source, db_path, provider, profile, custom, check, progress, *,
     finally:
         provider.close()
     ranked = rank_candidates(plan["candidates"], observations)
+    visual = plan.get("visual_candidates", plan["candidates"])
+    query_match = bool(custom) and any(query["name"] == "custom" and tuple(query["positive"]) == (custom,)
+                                       for query in plan.get("search", {}).get("categories", ()))
+    ranked.update(advisory_rankings(visual, plan["candidates"], observations,
+                                    custom=bool(custom), visual_query_matches=query_match))
     duration = plan["media"]["duration_s"]
+    selected = (diverse_select(ranked[mode], duration * fraction, category) if selector == "diverse"
+                else select(ranked[mode], duration, fraction, category))
     timings.update(elapsed_s=perf_counter() - began, peak_ram_bytes=peak_ram())
     return {"schema_version": 1, "source_sha256": plan["source_sha256"], "job_id": plan["job_id"],
             "media": plan["media"], "pool_kind": plan["pool_kind"], "reviewed": len(observations),
@@ -243,5 +252,5 @@ def run(plan, source, db_path, provider, profile, custom, check, progress, *,
             "profile": {name: value for name, value in asdict(profile).items() if name != "radius"},
             "context_radius_s": plan.get("context_radius_s"),
             "prompt_version": prompt_version, "custom_query": custom,
-            "selection_ranking": mode, "selection_category": category,
-            "candidates": select(ranked[mode], duration, fraction, category)}
+            "selection_ranking": mode, "selection_category": category, "selector": selector,
+            "candidates": selected}

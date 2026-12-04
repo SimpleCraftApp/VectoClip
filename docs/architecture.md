@@ -1,5 +1,13 @@
 # Architecture
 
+## Stage 2B.1 advisory ranking
+
+The optional adaptive plan retains the full visual pool for export and derives a bounded VLM shortlist from cached temporal and category evidence. Source duration and scene count determine the review capacity, with a caller-set maximum. Increasing that maximum preserves the previously reviewed prefix. The visual report and source digest continue to identify the cache job.
+
+The compact response keeps observed events and changes separate from inferred significance. The model supplies one list of frame IDs. The validator derives intervals and preserves the published result schema. Raw output stays separate. Prompt revisions use distinct cache keys and compatible frame bundles remain reusable. A structurally valid reply can still contain an unsupported observation.
+
+The bounded rank applies small positive score changes while preserving category and boundaries on visual proposals. An invalid, ordinary or insufficient result leaves the visual proposal eligible. Custom fallback requires a matching visual query. A guarded boundary variant tests local edits without shortening a clip beyond the permitted length floor. The optional diversity selector examines a bounded set of alternatives and backfills available time.
+
 ## Stage 2B contextual worker
 
 `context-plan` reads a completed Stage 2A report and the matching visual job. The fixed pool uses CLIP ranking. The broad pool alternates visual categories with quiet, motion, cut and timeline coverage lanes. Similar context windows are deduplicated. Both pools are capped by candidate count before inference. Final selection applies unique duration, overlap suppression and a quiet-category reservation after ranking.

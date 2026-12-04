@@ -8,6 +8,10 @@ The CLI now streams and checkpoints visual analysis, stores reusable embeddings,
 
 Stage 2A compared CLIP and SigLIP 2 on matching timestamps, added the time-budget protocol and evaluated new held-out titles. CLIP remains the default encoder. The context ranker is available alongside the Stage 1 comparison, with audio off by default. [Stage 2A report](stage-2a-report.md) · [Evaluation](stage-2a-accuracy.md)
 
+## Stage 2B.1 outcome
+
+The experimental pipeline separates visual eligibility from contextual review and keeps CLIP available when Qwen evidence fails. CLIP diversity selection doubled recall from 3/12 to 6/12 on the Stage 2A regression titles at essentially the same output duration. It found no fresh events at 10%, and the 5% regression result fell. Prioritize later evaluation of proposal coverage on new titles and of CLIP-only time allocation before increasing VLM cost. [Stage 2B.1 report](stage-2b1-report.md) · [Accuracy](stage-2b1-accuracy.md)
+
 ## Stage 2C priorities
 
 Stage 2B adds optional local contextual reviews with validated citations, hybrid rankings and a reusable inference cache. The measured candidate ceiling varies sharply with shortlist size. The original fast CLIP workflow remains available. [Stage 2B report](stage-2b-report.md) · [Candidate ceilings and accuracy](stage-2b-accuracy.md)

@@ -93,7 +93,8 @@ def benchmark(args):
     folder.mkdir(parents=True)
     print(folder, flush=True)
     base = ["context-analyze", str(args.plan), str(args.media), "--profile", args.profile,
-            "--model", args.model, "--backend", args.backend, "--precision", args.precision]
+            "--model", args.model, "--backend", args.backend, "--precision", args.precision,
+            "--prompt-style", args.prompt_style, "--ranking", args.ranking]
     summary = {}
 
     def run(name, cache, options=(), interrupt=False):
@@ -138,6 +139,8 @@ def main():
     parser.add_argument("--profile", choices=["balanced", "deep"], default="balanced")
     parser.add_argument("--backend", choices=["hip", "cpu"], default="hip")
     parser.add_argument("--precision", choices=["fp16", "bf16", "fp32"], default="bf16")
+    parser.add_argument("--prompt-style", choices=["legacy", "direct", "observe"], default="legacy")
+    parser.add_argument("--ranking", choices=["refined", "bounded"], default="refined")
     parser.add_argument("--timeout", type=float, default=300.)
     parser.add_argument("--recovery", action="store_true")
     parser.add_argument("--modes", action="store_true")

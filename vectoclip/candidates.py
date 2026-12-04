@@ -1,6 +1,6 @@
 """Bounded, media-only candidate planning for the contextual pass."""
 from collections import defaultdict, deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 
 from .media import SECOND
@@ -136,3 +136,72 @@ def plan(connection, report, profile, *, broad=True):
                 break
     return {**report, "plan_version": 1, "pool_kind": "broad" if broad else "fixed",
             "candidate_limit": profile.candidates, "context_radius_s": profile.radius, "candidates": selected}
+
+
+def adaptive_plan(connection, report, profile):
+    """Shortlist review windows independently of the candidates eligible for export."""
+    validate_profile(profile)
+    if report.get("search", {}).get("policy", {}).get("budget_fraction", 1.) != 1.:
+        raise ValueError("Create the visual report at 100% duration before planning contextual inference")
+    job = comparable_job(connection, report)
+    duration = job["duration"] / SECOND
+    scenes = connection.execute("SELECT count(*) FROM scenes WHERE job=?", (job["id"],)).fetchone()[0]
+    capacity = max(6, math.ceil(2 * math.sqrt(scenes)) + math.ceil(math.log2(1 + duration / 15)))
+    limit = min(profile.candidates, capacity)
+    visual = sorted(report["candidates"], key=lambda c: (-c["relevance"], c["timestamp_s"], c["id"]))
+    groups = defaultdict(list)
+    for candidate in visual:
+        groups[candidate["category"]].append(candidate)
+
+    def evidence(candidate):
+        category = candidate["category"]
+        features = candidate["evidence"]
+        if category == "action":
+            return candidate["relevance"] + .08 * min(.35, features.get("residual_motion") or 0.)
+        if category == "emotional":
+            return .65 * candidate["relevance"] + .35 * (features.get("sustained_margin") or 0.)
+        return candidate["relevance"]
+
+    def review(candidate):
+        name = candidate["category"]
+        scale = .78 if name == "action" else 1.25 if name in ("emotional", "cinematic") else 1.
+        return context(dict(candidate, provenance=dict(candidate["provenance"], origin="clip")),
+                       duration, min(6., profile.radius * scale))
+
+    buckets = min(12, max(3, math.ceil(capacity / 2)))
+
+    def sector(candidate):
+        return min(buckets - 1, int(candidate["timestamp_s"] * buckets / duration))
+
+    seen, selected = set(), []
+
+    def take(items, diverse=False):
+        ordered = list(items)
+        if diverse:
+            ordered[:3] = sorted(ordered[:3], key=lambda c: sector(c) in seen)
+        for item in ordered:
+            if not any(near_duplicate(item, old) for old in selected):
+                selected.append(item)
+                seen.add(sector(item))
+                return
+
+    ranked = [review(item) for item in visual]
+    by_category = {name: [review(item) for item in sorted(items, key=evidence, reverse=True)]
+                   for name, items in groups.items()}
+    timeline = timeline_proposals(connection, job, replace(profile, candidates=buckets * 3))
+    if set(groups) == {"custom"}:
+        lanes = [ranked, ranked, timeline["coverage"], ranked]
+    else:
+        lanes = [ranked, ranked, ranked, by_category.get("emotional", []), by_category.get("action", []),
+                 by_category.get("cinematic", []), timeline["action"], by_category.get("aura", []),
+                 timeline["transition"], timeline["quiet"], timeline["coverage"]]
+    while len(selected) < limit:
+        previous = len(selected)
+        for i, lane in enumerate(lanes):
+            take(lane, diverse=i > 2)
+            if len(selected) == limit:
+                break
+        if len(selected) == previous:
+            break
+    return {**report, "plan_version": 1, "pool_kind": "adaptive", "candidate_limit": limit,
+            "context_radius_s": profile.radius, "candidates": selected, "visual_candidates": visual}
