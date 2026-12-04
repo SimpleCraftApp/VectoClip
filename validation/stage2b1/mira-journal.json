@@ -1,0 +1,12 @@
+{
+  "windows": [
+    {"start_s": 1, "end_s": 26, "note": "The journal opens into illustrated memories"},
+    {"start_s": 30, "end_s": 46, "note": "Extended market illustration and figure entering"},
+    {"start_s": 47.5, "end_s": 67.5, "note": "Journal illustrations, the reaction and the closing box"}
+  ],
+  "highlights": [
+    {"start_s": 11, "end_s": 16, "category": "cinematic", "note": "The journal illustration fills the frame and the blue-haired figure appears within it"},
+    {"start_s": 18.5, "end_s": 22, "category": "cinematic", "note": "A spotlight isolates the figure before the dark writing-filled panel opens around her"},
+    {"start_s": 57, "end_s": 61, "category": "emotional", "note": "The frame returns to the reader, holding on her narrowed-eye reaction above the open journal"}
+  ]
+}

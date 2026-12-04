@@ -107,7 +107,8 @@ def run(args):
                 continue
             command = ["context-analyze", stats["path"], str(source),
                        "--cache", str(vlm_cache), "--model", args.model,
-                       "--backend", args.backend, "--precision", args.precision, "--input", args.input, *config]
+                       "--backend", args.backend, "--precision", args.precision, "--input", args.input,
+                       "--prompt-style", "legacy", "--ranking", "refined", *config]
             for option, value in (("--frames", args.frames), ("--sampling", args.sampling),
                                   ("--max-new-tokens", args.max_new_tokens)):
                 if value is not None:
@@ -124,8 +125,8 @@ def run(args):
                              reviewed=result["reviewed"],
                              invalid=sum(x["state"] == "invalid" for x in result["observations"]),
                              unreadable=sum(x["state"] == "unreadable" for x in result["observations"]))
-            for name, candidates in result["rankings"].items():
-                row["results"][f"{kind}_{name}"] = score(candidates, labels)
+            for name in ("clip", "vlm", "hybrid", "refined"):
+                row["results"][f"{kind}_{name}"] = score(result["rankings"][name], labels)
             if args.warm:
                 warm, timings = checked_run(folder, kind + "-warm", command, args.timeout)
                 row[kind]["warm"] = timings

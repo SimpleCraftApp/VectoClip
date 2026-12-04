@@ -1,0 +1,24 @@
+[
+  {
+    "title": "Little Hope (2022)",
+    "split": "new",
+    "file": "little-hope.webm",
+    "annotations": "stage2b1/little-hope.json",
+    "sha256": "7179a84f5accfeecc186f8ee4ae854f8dc0c99abfff91f872b64d453873b3cf7",
+    "author": "Vanda Sellenbergova (SoraShi676)",
+    "license": "CC BY 3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Vanda_%C5%A0ellenbergov%C3%A1_-_Little_Hope_(2022).webm",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/7/7c/Vanda_%C5%A0ellenbergov%C3%A1_-_Little_Hope_%282022%29.webm"
+  },
+  {
+    "title": "Mira's Journal (2022)",
+    "split": "new",
+    "file": "mira-journal.webm",
+    "annotations": "stage2b1/mira-journal.json",
+    "sha256": "1680554c1c5c09b12ba98ab52116ba545507c7928d8e1d26fcee627933a73a62",
+    "author": "Rachel Huang (Fireia). Music by Kevin MacLeod.",
+    "license": "CC BY 3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Rachel_Huang_-_Mira%27s_Journal_(2022).webm",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/4/40/Rachel_Huang_-_Mira%27s_Journal_%282022%29.webm"
+  }
+]

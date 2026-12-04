@@ -76,13 +76,17 @@ Use the HIP environment above for the measured reference configuration. Download
 & $hip -m vectoclip context-analyze runs/context-plan.json runs/sample.mp4 --backend hip --precision bf16 --cache runs/context.sqlite3 --budget-percent 10 --output runs/context.json
 ```
 
-- **Fast** uses `analyze --quality fast`. **Balanced** reviews up to eight six-frame contexts. Use `--profile deep` on both contextual commands for up to twenty ten-frame contexts with denser sampling near each candidate.
-- Keep the visual report unbudgeted and use `--max-candidates` for the amount of VLM work. `--budget-percent` controls the final unique clip duration. `--pool fixed` isolates reranking of CLIP candidates. `--frames`, `--edge`, `--sampling` and `--input video` support context comparisons.
-- Use `--category emotional` to filter compatible cached evidence. `--custom "a silhouette steps into the light"` creates new evidence and selects custom matches by default. `--raw-output` exports generation attempts separately from validated results.
+- **Fast** uses `analyze --quality fast`. **Balanced** reviews up to eight six-frame contexts. Use `--profile deep` on both contextual commands for up to twenty ten-frame contexts with denser sampling near each candidate. The adaptive planner can use fewer contexts for short sources.
+- Keep the visual report unbudgeted and use `--max-candidates` for the amount of VLM work. `--budget-percent` controls the final unique clip duration. The adaptive plan keeps the full CLIP pool eligible for the experimental `bounded` rank. `--pool broad` and `--pool fixed` reproduce the earlier review strategies. `--selector diverse` tests a budget-aware alternative to the greedy selector.
+- Use `--category emotional` to filter compatible cached evidence. For custom retrieval, create a visual report with `--category custom --prompt "a silhouette steps into the light"`, then analyze its plan with the same `--custom` text. That keeps custom CLIP candidates eligible if Qwen fails. `--raw-output` exports generation attempts separately from validated results.
 - Repeat the command with the same `--cache` to resume after interruption. `--gpu-mib` defaults to 12,288 MiB. CPU contextual inference requires compatible torchvision in the CPU environment (`torchvision==0.24.1` for the CPU wheel above) and an explicit `--backend cpu --precision fp32`. The fast CPU path uses its existing dependencies.
 - The optional 4B checkpoint needs a separate 8.88 GB download. Use `download-context-model --model 4b` and choose `--model 4b` when analyzing the plan.
 
+To try the diversity selector on the full CLIP pool without loading Qwen, run `python -m vectoclip context-select runs/context-plan.json --output runs/visual-selection.json`. The selector uses the saved plan and can run without the video file.
+
 [Stage 2B report](docs/stage-2b-report.md) · [Model comparison](docs/stage-2b-model-comparison.md) · [Accuracy](docs/stage-2b-accuracy.md) · [Benchmarks](docs/stage-2b-benchmarks.md)
+
+[Stage 2B.1 report](docs/stage-2b1-report.md) · [Stage 2B.1 accuracy](docs/stage-2b1-accuracy.md) · [Stage 2B.1 benchmarks](docs/stage-2b1-benchmarks.md)
 
 ## Optional model comparison and candidate handoff
 

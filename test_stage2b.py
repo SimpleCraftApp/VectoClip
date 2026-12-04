@@ -1,4 +1,5 @@
 from contextlib import closing
+from dataclasses import replace
 import json
 from pathlib import Path
 import sqlite3
@@ -8,7 +9,8 @@ import unittest
 from fixture import create
 from stage2b_diagnostics import inspect
 from test_stage1 import CONFIG, TestProvider, noop
-from vectoclip.candidates import ContextProfile, plan
+from vectoclip.advisory import advisory_rankings, diverse_select
+from vectoclip.candidates import ContextProfile, adaptive_plan, plan
 from vectoclip.contextual import rank_candidates, run, select
 from vectoclip.engine import analyze
 from vectoclip.handoff import frame_deadlines
@@ -155,6 +157,54 @@ class ContextTests(unittest.TestCase):
         self.assertLess(samples[0], 4_000_000)
         self.assertGreater(samples[-1], 8_000_000)
         self.assertEqual(sum(4_000_000 < value < 8_000_000 for value in samples), 8)
+
+    def test_adaptive_budget_keeps_a_prefix_and_retains_visual_fallback_pool(self):
+        report = self.visual()
+        with project(self.db, writable=False) as connection:
+            small = adaptive_plan(connection, report, replace(PROFILE, candidates=2))
+            wide = adaptive_plan(connection, report, replace(PROFILE, candidates=12))
+        self.assertEqual(small["candidates"], wide["candidates"][:len(small["candidates"])])
+        self.assertEqual({c["id"] for c in wide["visual_candidates"]}, {c["id"] for c in report["candidates"]})
+
+    def test_compact_reply_derives_intervals_from_real_frame_citations(self):
+        frames = [{"timestamp_s": t, "source_pts": i, "source_time_base": "1/10"}
+                  for i, t in enumerate([.1, .9, 1.7], 1)]
+        candidate = {"id": "x", "context_start_s": 0, "context_end_s": 2}
+        reply = {field: REPLY[field] for field in ("category", "event", "change", "significance", "negative")}
+        reply.update(frames=[1, 2])
+        validated = parse(json.dumps(reply), candidate, frames, {}, compact=True)
+        self.assertEqual(validated["evidence"], {"start_s": .1, "end_s": .9})
+        self.assertEqual(validated["support"][1]["source_pts"], 2)
+        for broken in (dict(reply, frames=[2, 1]), dict(reply, frames=[1, 5]), dict(reply, relevance=4)):
+            with self.assertRaises(InvalidReasoning):
+                parse(json.dumps(broken), candidate, frames, {}, compact=True)
+
+    def test_advisory_keeps_original_categories_and_fallback_candidates(self):
+        higher = {"id": "h", "start_s": 0., "end_s": 4., "timestamp_s": 2., "category": "emotional", "relevance": .2}
+        lower = dict(higher, id="l", start_s=6., end_s=10., timestamp_s=8., category="action", relevance=.1)
+        extra = dict(lower, id="x", relevance=0.)
+        detailed = dict(REPLY, category="cinematic", support=[{"timestamp_s": 7.}, {"timestamp_s": 9.}],
+                        clip={"start_s": 7.9, "end_s": 8.1})
+        ordinary = dict(detailed, category="ordinary", relevance=0)
+        ranked = advisory_rankings([higher, lower], [higher, lower, extra],
+                                   [{"candidate_id": "h", "result": ordinary}, {"candidate_id": "l", "result": detailed}])
+        self.assertEqual([item["id"] for item in ranked["bounded"]], ["h", "l"])
+        self.assertEqual(ranked["bounded"][1]["category"], "action")
+        self.assertEqual(ranked["guarded"][1]["start_s"], 6.)
+        self.assertTrue(ranked["bounded"][1]["contextual_support"])
+        query = dict(higher, category="custom")
+        self.assertEqual(advisory_rankings([query], [], [], custom=True)["bounded"], [])
+        unscored = [{"candidate_id": "x", "result": dict(detailed, category="custom")}]
+        self.assertEqual([item["id"] for item in advisory_rankings([query], [extra], unscored,
+                         custom=True, visual_query_matches=True)["bounded"]], ["h"])
+
+    def test_diverse_selector_respects_unique_time_and_preserves_boundaries(self):
+        first = {"id": "a", "start_s": 0., "end_s": 4., "category": "action"}
+        duplicate = dict(first, id="b", end_s=3.8)
+        second = dict(first, id="c", start_s=4., end_s=6., category="emotional")
+        selected = diverse_select([first, duplicate, second], 6.)
+        self.assertEqual(selected, [first, second])
+        self.assertEqual(diverse_select([first, duplicate, second], 6., "emotional"), [second])
 
     def test_ranking_abstains_and_applies_budget_only_at_selection(self):
         candidates = [
