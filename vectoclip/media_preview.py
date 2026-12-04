@@ -63,18 +63,19 @@ def frame_at(path, index, absolute, check):
     raise ValueError("There is no readable video frame at or after this time")
 
 
-def thumbnail(source, index, requested, edge, root, cap, check):
+def thumbnail(source, index, requested, edge, root, cap, check, *, identified=None, origin=None):
     if not isfinite(requested) or requested < 0 or not 128 <= edge <= 1024:
         raise ValueError("Choose a nonnegative preview time and edge from 128 through 1024")
     root.mkdir(parents=True, exist_ok=True)
-    sha, stamp = identify(source, check)
+    sha, stamp = identified if identified is not None else identify(source, check)
     with av.open(str(source), options={"protocol_whitelist": "file"}) as container:
         video = next((s for s in container.streams.video if index in (None, s.index)
                       and not s.disposition & s.disposition.attached_pic), None)
         if video is None or video.width * video.height > 100_000_000:
             raise ValueError("No supported video track found for the preview")
         index = video.index
-    _, origin = frame_at(source, index, -10**19, check)
+    if origin is None:
+        _, origin = frame_at(source, index, -10**19, check)
     with writer_lock(root / ".vectoclip-preview.lock"):
         frame, actual = frame_at(source, index, origin + round(requested * SECOND), check)
         path = root / (key([1, sha, index, actual, edge]) + ".jpg")

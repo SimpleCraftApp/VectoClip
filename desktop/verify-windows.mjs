@@ -1,7 +1,8 @@
 // Exercise the installed engine in the actual Tauri WebView2, using an isolated app profile.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { performance } from 'node:perf_hooks'
@@ -17,9 +18,13 @@ await writeFile(join(directory,'settings.json'), JSON.stringify(settings))
 const project = join(directory, 'Demo.vclip.json')
 const port = 18800 + process.pid % 9000
 const binary = resolve('desktop/src-tauri/target/debug/vectoclip.exe')
+const editing = !!process.env.VECTOCLIP_VERIFY_EDITOR
 const started = performance.now()
 const app = spawn(binary, [], {env:{...process.env,VECTOCLIP_DESKTOP_DATA:directory,
   WEBVIEW2_USER_DATA_FOLDER:join(directory,'webview'),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port} --autoplay-policy=no-user-gesture-required`},windowsHide:true})
+const sampler = editing ? spawn(resolve(python),[resolve('desktop/measure-windows.py'),String(app.pid),directory],
+  {windowsHide:true,stdio:'ignore'}) : undefined
+const phase=name=>writeFile(join(directory,'phase.txt'),name)
 let socket
 try {
   for (let i=0;i<160 && !socket;i++){
@@ -50,10 +55,17 @@ try {
     throw new Error(`Timed out: ${expression}\n${await js('document.body.innerText')}`)
   }
   const click=(text)=>js(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)})?.click()`)
-  const worker=(operation,data={})=>js(`window.__TAURI_INTERNALS__.invoke('worker',{request:${JSON.stringify({operation,...data})}})`)
+  async function worker(operation,data={}) {
+    for(let i=0;i<20;i++){
+      try {return await js(`window.__TAURI_INTERNALS__.invoke('worker',{request:${JSON.stringify({operation,...data})}})`)}
+      catch(error){if(!String(error).includes('already running'))throw error;await wait(150)}
+    }
+    throw new Error('Desktop worker remained busy')
+  }
   const screenshot=async(name)=>writeFile(join(directory,name),Buffer.from((await command('Page.captureScreenshot',{format:'png'})).data,'base64'))
   await until("document.querySelector('h1')?.textContent==='Projects' && !document.querySelector('progress')")
   const startupMs=performance.now()-started
+  if(editing){await phase('idle');await wait(650);await phase('import')}
   const created=await worker('new',{project,source:resolve(fixture)})
   assert.equal(created.schema_version,1)
   await click('Settings');await click('Home')
@@ -63,10 +75,15 @@ try {
   await until("document.querySelector('video')?.readyState>=1 || document.body.innerText.includes('This source cannot play')")
   const usedProxy=await js("document.body.innerText.includes('This source cannot play')")
   if(usedProxy){await click('Prepare playback proxy');await until("document.querySelector('video')?.readyState>=1")}
-  const nativePlayback=await js("(async()=>{const v=document.querySelector('video'); await v.play(); await new Promise(r=>setTimeout(r,350)); v.pause(); return v.currentTime})()")
+  if(editing){await wait(500);await phase('playback')}
+  const nativePlayback=await js("(async()=>{const v=document.querySelector('video'); await v.play(); await new Promise(r=>setTimeout(r,650)); v.pause(); return v.currentTime})()")
   assert(nativePlayback>0)
   const select = (label,value) => js(`(()=>{const element=[...document.querySelectorAll('label')].find(l=>l.firstElementChild?.textContent===${JSON.stringify(label)})?.querySelector('select');if(element){element.value=${JSON.stringify(value)};element.dispatchEvent(new Event('change',{bubbles:true}))}})()`)
   if(process.env.VECTOCLIP_VERIFY_BACKEND) await select('Analysis backend',process.env.VECTOCLIP_VERIFY_BACKEND)
+  if(editing){
+    await js("[...document.querySelectorAll('label')].find(e=>e.textContent.includes('Experimental audio cues')).querySelector('input').click()")
+    await phase('analysis')
+  }
   await click('Analyze source')
   await until("document.body.innerText.includes('ranked candidates') && !document.querySelector('progress')")
   const analyzed=await worker('open',{project})
@@ -79,10 +96,66 @@ try {
   assert((await worker('open',{project})).edits.some(c=>c.start_s===.5 && c.end_s===2.5))
   await click('Thumbnail')
   await until("!document.querySelector('progress')")
+  let scrub
+  if(editing){
+    await phase('scrubbing')
+    await js("document.querySelector('.source-timeline').scrollIntoView({block:'center'})")
+    await js("window.scrubCheck={active:true, frames:[]};requestAnimationFrame(function track(t){if(window.scrubCheck.active){window.scrubCheck.frames.push(t);requestAnimationFrame(track)}});true")
+    const box=await js("(()=>{const r=document.querySelector('.timeline-scroll').getBoundingClientRect();return {x:r.x,y:r.y,w:r.width}})()")
+    const x=box.x+box.w*.1,y=box.y+10
+    await command('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',buttons:1,clickCount:1})
+    for(let i=1;i<=20;i++){
+      await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:x+i*box.w*.023,y,button:'left',buttons:1})
+      await wait(18)
+    }
+    await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:x+20*box.w*.023,y,button:'left',buttons:0,clickCount:1})
+    assert(await js("document.querySelector('.playhead').offsetLeft")>40)
+    const frames=await js("window.scrubCheck.active=false;window.scrubCheck.frames")
+    const gaps=frames.slice(1).map((time,index)=>time-frames[index]).sort((a,b)=>a-b)
+    scrub={frames:frames.length,p95FrameGapMs:gaps[Math.floor(gaps.length*.95)]??null}
+    await wait(240)
+    await click('Set In');await until("!document.querySelector('progress')")
+    await click('Clear marks');await until("!document.querySelector('progress')")
+    await click('Duplicate');await until("!document.querySelector('progress')")
+    const before=await worker('open',{project})
+    assert.equal(before.editor.edits.length,2)
+    await click('Undo');await until("!document.querySelector('progress')")
+    assert.equal((await worker('open',{project})).editor.edits.length,1)
+    await click('Redo');await until("!document.querySelector('progress')")
+    assert.equal((await worker('open',{project})).editor.edits.length,2)
+    await click('Useful');await until("!document.querySelector('progress')")
+    const feedback=await worker('feedback',{project,output:join(directory,'editorial-feedback.json')})
+    assert.equal(feedback.count,2)
+    assert((await worker('frame_step',{project,position:.51,backward:false})).position>.51)
+    await click('Chronological order');await until("!document.querySelector('progress')")
+    const sequence=(await worker('open',{project})).editor.order
+    await js("document.querySelector('.sequence').scrollIntoView({block:'center'})")
+    const handles=await js("[...document.querySelectorAll('.drag-clip')].map(el=>{const r=el.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})")
+    if(handles.length>1){
+      const [sx,sy]=handles[1],[tx,ty]=handles[0]
+      await command('Input.dispatchMouseEvent',{type:'mousePressed',x:sx,y:sy,button:'left',buttons:1,clickCount:1})
+      await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:tx,y:ty,button:'left',buttons:1})
+      await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:tx,y:ty,button:'left',buttons:0,clickCount:1})
+      await until("!document.querySelector('progress')")
+      assert.notDeepEqual((await worker('open',{project})).editor.order,sequence)
+    }
+    await screenshot('sequence-dark.png')
+    await js("document.querySelector('.source-timeline').scrollIntoView({block:'center'})")
+    await until("document.querySelector('.timeline-film img')?.complete")
+    const hasAudio=visual.audio?.state==='available'
+    if(hasAudio){
+      await js("[...document.querySelectorAll('label')].find(e=>e.textContent.trim()==='Waveform').querySelector('input').click()")
+      await until("document.querySelector('.timeline-wave svg')")
+    }
+  }
   await screenshot('workspace-dark.png')
   await click('Export')
   await until("document.querySelector('h1')?.textContent==='Export' && !document.querySelector('progress')")
   if(process.env.VECTOCLIP_VERIFY_PROVIDER) await select('Encoder',process.env.VECTOCLIP_VERIFY_PROVIDER)
+  if(editing){
+    await select('File layout','montage')
+    await phase('export')
+  }
   await click('Export selected clips')
   await until("document.body.innerText.includes('Export validated and saved.') && !document.querySelector('progress')")
   const {jobs}=await worker('export_status',{project})
@@ -95,6 +168,7 @@ try {
   }
   await js("document.documentElement.dataset.theme='light'")
   await screenshot('export-light.png')
+  if(editing)await phase('finished')
   const compatibility=[]
   for (const file of JSON.parse(process.env.VECTOCLIP_VERIFY_MEDIA||'[]')){
     const extra=await worker('new',{project:join(directory,`playback-${compatibility.length}.vclip.json`),source:resolve(file)})
@@ -110,10 +184,56 @@ try {
   const result={directory,startupMs,nativePlayback,usedProxy,analysisBackend:visual.video_execution.backend,
     analysisDevice:visual.video_execution.device,peakAnalysisBytes:visual.peak_process_ram_bytes,
     candidates:analyzed.discovery.ranked.length,exports:exportJob.items.length,encoder:exportJob.items[0].result.encoder,
-    engineElapsed:visual.run.elapsed_s,compatibility}
+    engineElapsed:visual.run.elapsed_s,compatibility,scrub}
+  if(process.env.VECTOCLIP_VERIFY_INTERRUPT){
+    const recoveryProject=join(directory,'Interrupted.vclip.json')
+    const interruptedOutput=join(directory,'interrupted-output')
+    await mkdir(interruptedOutput)
+    await worker('new',{project:recoveryProject,source:resolve(process.env.VECTOCLIP_VERIFY_INTERRUPT)})
+    const request={operation:'export',project:recoveryProject,destination:interruptedOutput,extension:'.mp4',
+      template:'recovery-{index}',clips:[{start_s:.5,end_s:1},{start_s:1,end_s:12}],
+      profile:{codec:'av1',provider:'cpu',bitrate_kbps:16000}}
+    await js(`window.__TAURI_INTERNALS__.invoke('worker',{request:${JSON.stringify(request)}}).catch(()=>{});true`)
+    const firstOutput=join(interruptedOutput,'recovery-01.mp4')
+    let staged=false
+    for(let i=0;i<400;i++){
+      const entries=await readdir(interruptedOutput)
+      if(entries.includes('recovery-01.mp4')&&entries.some(name=>name.startsWith('.vectoclip-')&&name.endsWith('-1.mp4'))){staged=true;break}
+      await wait(100)
+    }
+    assert(staged,'The second batch item did not begin staging.')
+    const digest=async()=>createHash('sha256').update(await readFile(firstOutput)).digest('hex')
+    const before=await digest()
+    socket.close()
+    const exited=new Promise(done=>app.once('exit',done))
+    app.kill()
+    await exited
+    async function bridge(operation,values={}){
+      const child=spawn(resolve(python),['-m','vectoclip.desktop_worker',directory,join(directory,'recovery-cancel')],
+        {windowsHide:true,stdio:['pipe','pipe','pipe']})
+      child.stdin.end(JSON.stringify({operation,project:recoveryProject,...values}))
+      let output='',errors=''
+      child.stdout.on('data',b=>output+=b)
+      child.stderr.on('data',b=>errors+=b)
+      const code=await new Promise(done=>child.once('close',done))
+      if(code!==0)throw new Error(errors)
+      return JSON.parse(output)
+    }
+    const {jobs:interrupted}=await bridge('export_status')
+    const queued=await bridge('export_status',{job:interrupted[0].id})
+    assert.deepEqual(queued.items.map(i=>i.state),['complete','running'])
+    const recovered=await bridge('export_resume',{job:interrupted[0].id})
+    assert.equal(recovered.state,'complete')
+    assert.equal(await digest(),before)
+    result.recovery={before:queued.items.map(i=>i.state),after:recovered.items.map(i=>i.state),firstDigestUnchanged:true}
+  }
   await writeFile(join(directory,'result.json'),JSON.stringify(result,null,2))
   console.log(JSON.stringify(result))
 } finally {
-  socket?.close()
-  app.kill()
+  if(socket?.readyState===WebSocket.OPEN)socket.close()
+  if(app.exitCode===null&&app.signalCode===null)app.kill()
+  if(sampler && sampler.exitCode===null){
+    await Promise.race([new Promise(done=>sampler.once('exit',done)),wait(2500)])
+    if(sampler.exitCode===null)sampler.kill()
+  }
 }
