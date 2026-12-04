@@ -10,7 +10,7 @@ import sys
 import av
 
 from .engine import analyze, rerank
-from . import context_cli
+from . import context_cli, editorial_cli
 from .handoff import extract
 from .media import SECOND
 from .provider import ClipProvider, MODELS, model_snapshot, restore_provider
@@ -72,7 +72,9 @@ def parameters():
     ingest.add_argument("--batch", type=int, default=8)
     ingest.add_argument("--cut-threshold", type=float, default=0.22)
     ingest.add_argument("--video-stream", type=int)
-    ingest.add_argument("--no-audio", action="store_true")
+    audio = ingest.add_mutually_exclusive_group()
+    audio.add_argument("--no-audio", action="store_true")
+    audio.add_argument("--collect-audio", action="store_true", help="Cache acoustic features independently of ranking")
     scoring_args(ingest)
     search = commands.add_parser("rank", help="Rank a completed visual analysis without reopening the media")
     search.add_argument("job")
@@ -89,6 +91,7 @@ def parameters():
     handoff.add_argument("--max-frames", type=int, default=12)
     handoff.add_argument("--max-edge", type=int, default=512)
     context_cli.arguments(commands)
+    editorial_cli.arguments(commands)
     return parser.parse_args()
 
 
@@ -114,6 +117,9 @@ def main():
     args = parameters()
     if args.command in context_cli.COMMANDS:
         context_cli.execute(args, Control())
+        return
+    if args.command in editorial_cli.COMMANDS:
+        editorial_cli.execute(args, Control())
         return
     if args.command == "download-model":
         print(model_snapshot(args.model, True)[0])
@@ -167,7 +173,7 @@ def main():
         with project(args.project) as connection:
             if args.command == "analyze":
                 provider = ClipProvider(args.backend, args.precision, args.threads, args.model)
-                analyze_sound = not args.no_audio and args.mode in ("audio", "full")
+                analyze_sound = not args.no_audio and (args.collect_audio or args.mode in ("audio", "full"))
                 result = analyze(connection, args.video, validated_config(args), provider,
                                  analyze_sound, ranking, args.output, control.check, control.report)
             else:

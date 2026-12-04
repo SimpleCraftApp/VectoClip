@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Clip review · VectoClip</title>
+<style>
+  :root { color-scheme: light; --ink:#182827; --muted:#506865; --paper:#f5f8f5; --line:#bdcec7; --action:#155548;
+          font: 16px/1.5 system-ui, sans-serif; background:var(--paper); color:var(--ink); }
+  * { box-sizing:border-box; }
+  body { margin:0 auto; max-width:1320px; padding:clamp(16px,4vw,56px); }
+  header { border-bottom:2px solid var(--ink); padding-bottom:18px; margin-bottom:24px; }
+  h1 { font-size:clamp(2rem,5vw,3rem); letter-spacing:-.035em; line-height:1.1; margin:0 0 8px; }
+  h2 { font-size:1.15rem; margin:0 0 12px; }
+  p { margin:0 0 12px; max-width:70ch; }
+  .subtle { color:var(--muted); }
+  .toolbar, .actions { display:flex; gap:10px; flex-wrap:wrap; align-items:end; }
+  main { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr); gap:28px; align-items:start; }
+  video { display:block; width:100%; aspect-ratio:16/9; background:#152221; border-radius:10px; margin:0 0 12px; }
+  aside { min-width:0; }
+  button, input, select, textarea { font:inherit; color:inherit; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  input, select, textarea { min-height:40px; width:100%; padding:6px 9px; }
+  textarea { resize:vertical; }
+  input[type=checkbox] { min-height:0; width:auto; accent-color:var(--action); }
+  input[type=file] { padding:6px; }
+  button { padding:8px 12px; cursor:pointer; }
+  button.primary { color:white; background:var(--action); border-color:var(--action); }
+  button:hover:not(:disabled) { box-shadow:0 2px 5px #183d341f; border-color:var(--action); }
+  button:disabled { cursor:default; opacity:.55; }
+  :focus-visible { outline:3px solid #1a7770; outline-offset:3px; }
+  ::selection { background:#d3eee1; color:var(--ink); }
+  label { display:block; font-weight:600; }
+  .field { display:grid; gap:4px; min-width:0; }
+  .grid { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)); margin:12px 0; }
+  .wide { grid-column:1/-1; }
+  .candidate-list { margin:0; padding:0; display:grid; gap:4px; list-style:none; }
+  .candidate-list button { text-align:left; width:100%; background:transparent; border-color:transparent; font-variant-numeric:tabular-nums; }
+  .candidate-list button[aria-current=true] { background:#dceddf; border-color:#a9c5b5; }
+  .candidate-list small { display:block; color:var(--muted); }
+  .notice { min-height:1.6em; margin-top:10px; }
+  .separator { margin:22px 0; border:0; border-top:1px solid var(--line); }
+  @media(max-width:780px) { main { grid-template-columns:1fr; gap:22px; } }
+</style>
+<header>
+  <h1>Clip review</h1>
+  <p id="source" class="subtle"></p>
+  <div class="toolbar">
+    <label class="field">Open the local source <input id="media" type="file" accept="video/*,.webm,.mp4,.mkv,.mov"></label>
+    <label class="field">Reviewer name <input id="reviewer" type="text" maxlength="100" autocomplete="off"></label>
+    <button id="export" type="button" class="primary">Export review JSON</button>
+  </div>
+  <p id="message" class="notice" role="status">Choose the source video to preview clips. Export your review to save it locally.</p>
+</header>
+<main>
+  <section aria-labelledby="viewer-heading">
+    <h2 id="viewer-heading">Preview and edit</h2>
+    <video id="player" controls playsinline preload="metadata" aria-label="Local source video"></video>
+    <div class="actions">
+      <button id="preview" type="button" disabled>Play review interval</button>
+      <button id="miss" type="button">Mark a missed event</button>
+    </div>
+    <form id="form" autocomplete="off">
+      <div class="grid">
+        <label class="field">Start in seconds <input id="begin" type="number" min="0" step="0.001" required></label>
+        <label class="field">End in seconds <input id="end" type="number" min="0" step="0.001" required></label>
+        <button id="set-start" type="button" disabled>Use playback time for start</button>
+        <button id="set-end" type="button" disabled>Use playback time for end</button>
+        <label class="field">Decision <select id="decision"><option value="useful">Useful</option><option value="irrelevant">Irrelevant</option><option value="missed">Missed event</option></select></label>
+        <label class="field">Category <select id="category"><option value="unknown">Unassigned</option><option value="action">Action</option><option value="emotional">Emotional</option><option value="aura">Aura</option><option value="cinematic">Cinematic</option><option value="custom">Custom</option></select></label>
+        <label class="wide"><input id="preferred" type="checkbox"> Preferred clip</label>
+        <label class="wide field">Reason or boundary notes <textarea id="reason" rows="3" maxlength="2000"></textarea></label>
+      </div>
+      <button id="save" type="submit" class="primary" disabled>Record decision</button>
+    </form>
+  </section>
+  <aside aria-labelledby="list-heading">
+    <h2 id="list-heading">Candidates</h2>
+    <label class="field">Show <select id="view"><option value="selected">Automatic picks</option><option value="editable">Editable candidates</option><option value="ranked">Original ranked candidates</option><option value="blind">Source only</option></select></label>
+    <p id="counter" class="notice subtle" aria-live="polite"></p>
+    <ul id="candidates" class="candidate-list"></ul>
+    <button id="more" type="button" hidden>Show more candidates</button>
+    <hr class="separator">
+    <h2>Recorded decisions</h2>
+    <ul id="records" class="candidate-list"></ul>
+  </aside>
+</main>
+<script id="review-data" type="application/json">__VECTOCLIP_REVIEW_DATA__</script>
+<script>
+  'use strict';
+  const el = id => document.getElementById(id);
+  const data = JSON.parse(el('review-data').textContent);
+  const video = el('player');
+  const decisions = new Map();
+  const labels = [...el('category').options].map(option => option.value);
+  let chosen = null;
+  let limit = 24;
+  let serial = 0;
+  let objectURL;
+  let stop;
+  let draft = false;
+  let exported = false;
+  const say = text => { el('message').textContent = text; };
+  const stamp = t => `${Number(t).toFixed(2)} s`;
+  const interval = c => `${stamp(c.start_s)} – ${stamp(c.end_s)}`;
+  const sourceTime = () => Math.max(0, video.currentTime - data.playback_offset_s);
+  el('source').textContent = `${data.name} · ${stamp(data.duration_s)}`;
+  el('begin').max = data.duration_s;
+  el('end').max = data.duration_s;
+
+  function row(parent, text, detail, handler, current) {
+    const li = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = text;
+    if (current) button.setAttribute('aria-current', 'true');
+    if (detail) {
+      const description = document.createElement('small');
+      description.textContent = detail;
+      button.append(description);
+    }
+    button.addEventListener('click', handler);
+    li.append(button);
+    parent.append(li);
+  }
+
+  function render() {
+    const view = el('view').value;
+    const items = view === 'blind' ? [] : data[view];
+    el('candidates').replaceChildren();
+    for (const c of items.slice(0, limit)) {
+      const extra = Number.isFinite(c.event_start_s) ? `Event ${stamp(c.event_start_s)} – ${stamp(c.event_end_s)}` : '';
+      row(el('candidates'), `${interval(c)} · ${c.category}`, extra, () => open(c), c.id === chosen?.id);
+    }
+    el('counter').textContent = view === 'blind' ? 'Candidate details are hidden.' :
+      items.length ? `${Math.min(limit, items.length)} of ${items.length} candidates` : 'No candidates in this view.';
+    el('more').hidden = items.length <= limit;
+    el('records').replaceChildren();
+    for (const c of decisions.values()) {
+      row(el('records'), `${interval(c)} · ${c.decision}`, c.preferred ? 'Preferred clip' : '', () => open(c), c.id === chosen?.id);
+    }
+  }
+
+  function open(candidate) {
+    if (draft && !confirm('Discard the unrecorded changes to this interval?')) return;
+    draft = false;
+    chosen = candidate;
+    const c = decisions.get(candidate.id) || candidate;
+    el('begin').value = c.start_s.toFixed(3);
+    el('end').value = c.end_s.toFixed(3);
+    el('decision').value = c.decision || 'useful';
+    el('category').value = labels.includes(c.category) ? c.category : 'unknown';
+    el('reason').value = c.reason || '';
+    el('preferred').checked = c.preferred || false;
+    el('preview').disabled = !objectURL;
+    el('save').disabled = false;
+    say(candidate.original_start_s === undefined ? `Reviewing ${interval(c)}.` :
+      `Reviewing ${interval(c)}. Original proposal ${stamp(candidate.original_start_s)} – ${stamp(candidate.original_end_s)}.`);
+    render();
+  }
+
+  function numbers() {
+    const begin = el('begin').valueAsNumber;
+    const end = el('end').valueAsNumber;
+    if (!Number.isFinite(begin) || !Number.isFinite(end) || begin < 0 || end <= begin || end > data.duration_s + .001) {
+      say('Enter a start and an end within the source, with the end after the start.');
+      return null;
+    }
+    return [begin, Math.min(end, data.duration_s)];
+  }
+
+  el('media').addEventListener('change', () => {
+    const file = el('media').files[0];
+    if (!file || file.size !== data.bytes) {
+      say('This file size differs from the analyzed source. Choose the original media file.');
+      return;
+    }
+    if (objectURL) URL.revokeObjectURL(objectURL);
+    objectURL = URL.createObjectURL(file);
+    video.src = objectURL;
+    stop = undefined;
+    say('Loading local video…');
+  });
+  video.addEventListener('loadedmetadata', () => {
+    for (const id of ['set-start','set-end']) el(id).disabled = false;
+    el('preview').disabled = !chosen;
+    say('Local source ready. Choose a candidate or mark a missed event.');
+  });
+  video.addEventListener('error', () => say('This browser could not play the source codec. Review the source in a local player and enter the times here.'));
+  video.addEventListener('timeupdate', () => {
+    if (stop !== undefined && video.currentTime >= stop) {
+      video.pause();
+      stop = undefined;
+    }
+  });
+  el('preview').addEventListener('click', async () => {
+    const range = numbers();
+    if (!range || !objectURL) return;
+    video.currentTime = range[0] + data.playback_offset_s;
+    stop = range[1] + data.playback_offset_s;
+    try { await video.play(); } catch { say('Playback could not start. Try the video play control.'); }
+  });
+  el('miss').addEventListener('click', () => {
+    const start = Math.max(0, Math.min(sourceTime(), data.duration_s - .25));
+    open({id:`missed-${++serial}`, start_s:start, end_s:Math.min(data.duration_s, start + 3), category:'unknown', decision:'missed'});
+  });
+  for (const [button, field] of [['set-start','begin'], ['set-end','end']]) {
+    el(button).addEventListener('click', () => {
+      el(field).value = Math.min(sourceTime(), data.duration_s).toFixed(3);
+      if (chosen) draft = true;
+    });
+  }
+  el('form').addEventListener('input', () => { if (chosen) draft = true; });
+  el('form').addEventListener('submit', event => {
+    event.preventDefault();
+    const range = numbers();
+    if (!range || !chosen) return;
+    decisions.set(chosen.id, {id:chosen.id, start_s:range[0], end_s:range[1],
+      category:el('category').value, decision:el('decision').value, preferred:el('preferred').checked,
+      reason:el('reason').value.trim()});
+    draft = false;
+    exported = false;
+    say(`Recorded ${decisions.size} decision${decisions.size === 1 ? '' : 's'}. Export the review to save it.`);
+    render();
+  });
+  el('view').addEventListener('change', () => { limit = 24; render(); });
+  el('more').addEventListener('click', () => { limit += 24; render(); });
+  el('export').addEventListener('click', () => {
+    if (draft || !decisions.size) {
+      say(draft ? 'Record the current decision before exporting.' : 'Record at least one decision before exporting.');
+      return;
+    }
+    const output = {review_version:1, reviewer:el('reviewer').value.trim(), media:data.name, source_sha256:data.source_sha256,
+                    decisions:[...decisions.values()]};
+    const url = URL.createObjectURL(new Blob([JSON.stringify(output, null, 2)], {type:'application/json'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'vectoclip-review.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    exported = true;
+    say('Review JSON is ready in your browser downloads.');
+  });
+  addEventListener('beforeunload', event => {
+    if (draft || (decisions.size && !exported)) { event.preventDefault(); event.returnValue = ''; }
+  });
+  render();
+</script>
+</html>

@@ -64,7 +64,7 @@ def advisory_rankings(visual, reviewed, observations, *, custom=False, visual_qu
     return rankings
 
 
-def diverse_select(ranked, limit, category=None):
+def diverse_select(ranked, limit, category=None, *, max_clips=None):
     """Compare up to 24 alternatives per step, then backfill from the remaining rank."""
     eligible = [c for c in ranked if (category is None or c["category"] == category)
                 and 0 < c["end_s"] - c["start_s"] <= limit + 1e-9]
@@ -74,7 +74,8 @@ def diverse_select(ranked, limit, category=None):
     def extend(state, index):
         picks, intervals, categories, merit, used = state
         candidate = eligible[index]
-        if any(overlap(candidate, eligible[i]) >= .40 for i in picks):
+        if (max_clips is not None and len(picks) >= max_clips or
+                any(overlap(candidate, eligible[i]) >= .40 for i in picks)):
             return None
         duration = candidate["end_s"] - candidate["start_s"]
         interval = candidate["start_s"], candidate["end_s"]

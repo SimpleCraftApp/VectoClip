@@ -1,0 +1,8 @@
+{
+  "windows": [
+    {"start_s": 1, "end_s": 31, "note": "Continuous overhead play, with routine movement around the attack"}
+  ],
+  "highlights": [
+    {"start_s": 7.5, "end_s": 10.5, "category": "action", "editorial_start_s": 6.5, "editorial_end_s": 12, "note": "Several players converge at the left goal before regrouping. Ball and scoring outcome are difficult to verify from the overhead frame samples."}
+  ]
+}

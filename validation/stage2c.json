@@ -1,0 +1,24 @@
+[
+  {
+    "title": "Caminandes: Gran Dillama (2013)",
+    "split": "new",
+    "file": "gran-dillama.webm",
+    "annotations": "stage2c/gran-dillama.json",
+    "sha256": "d7bd8cd5f0a7fd2883101c86adceb6a66e89371f67d66623f3504ca414c1f9c0",
+    "author": "Pablo Vazquez, Beorn Leonard and Francesco Siddi. Soundtrack by Jan Morgenstern.",
+    "license": "CC BY-SA 3.0 (caminandes.com)",
+    "page": "https://commons.wikimedia.org/wiki/File:Caminandes_-_Gran_Dillama_-_Blender_Foundation%27s_new_Open_Movie.webm",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/7/7c/Caminandes_-_Gran_Dillama_-_Blender_Foundation%27s_new_Open_Movie.webm"
+  },
+  {
+    "title": "Amateur football goal from above (2022)",
+    "split": "new",
+    "file": "football-goal.webm",
+    "annotations": "stage2c/football-goal.json",
+    "sha256": "42e9d2a0468a7fc08622eccabea2bd640324f9550d1909f99ead0e49a1bfeac0",
+    "author": "Maximilian Schönherr",
+    "license": "CC BY-SA 4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Amateurfu%C3%9Fball_Torschuss_von_oben.webm",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/b/ba/Amateurfu%C3%9Fball_Torschuss_von_oben.webm"
+  }
+]

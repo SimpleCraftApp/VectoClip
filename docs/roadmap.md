@@ -12,13 +12,12 @@ Stage 2A compared CLIP and SigLIP 2 on matching timestamps, added the time-budge
 
 The experimental pipeline separates visual eligibility from contextual review and keeps CLIP available when Qwen evidence fails. CLIP diversity selection doubled recall from 3/12 to 6/12 on the Stage 2A regression titles at essentially the same output duration. It found no fresh events at 10%, and the 5% regression result fell. Prioritize later evaluation of proposal coverage on new titles and of CLIP-only time allocation before increasing VLM cost. [Stage 2B.1 report](stage-2b1-report.md) · [Accuracy](stage-2b1-accuracy.md)
 
-## Stage 2C priorities
+## Stage 2C outcome
 
-Stage 2B adds optional local contextual reviews with validated citations, hybrid rankings and a reusable inference cache. The measured candidate ceiling varies sharply with shortlist size. The original fast CLIP workflow remains available. [Stage 2B report](stage-2b-report.md) · [Candidate ceilings and accuracy](stage-2b-accuracy.md)
+Stage 2C added bounded acoustic discovery, separately editable clip intervals and a local review workflow. Audio increased the proposal ceiling by one event on a prior split. It did not improve delivered recall at the 10% budget. Boundary refinement improved paired coverage of provisional editorial spans and sometimes reduced the number of clips that fit. Audio and Qwen remain optional. [Stage 2C report](stage-2c-report.md) · [Accuracy](stage-2c-accuracy.md)
 
-1. Obtain independent editorial annotations and measure agreement on multi-shot reactions, short sports plays, gameplay and intentionally ordinary scenes. Freeze a new title-level test split before tuning.
-2. Raise short-action and narrative-transition coverage per reviewed window. Track one-to-one candidate coverage, factual grounding and accepted abstentions across shortlist costs. Address copied example text and examine wrongly categorized anime action, entrances and quiet reactions using timestamped examples.
-3. Compare visual context and audio-added ranking on identical windows and candidate budgets. Look for a repeatable gain on held-out titles and retain silent footage and ordinary-scene controls. Keep audio explicit and optional until measured gains justify a default.
-4. Assess category scores and clip refinement independently. Validate exact trim and export, rotation, color, HDR and audio sync before desktop work. Keep additional models optional and qualify AMD redistribution terms separately.
+1. Obtain independent human review of short sports plays, multi-shot reactions and gameplay, with controls for repetitive sound and routine conversation. Record preferred edit ranges and source-level agreement before another detector tuning cycle.
+2. Improve candidate coverage in low-detail and long static scenes. Measure whether silent visual and audio-only proposals recover genuinely distinct events. Compare the resulting ranking with uniform and scene controls at comparable output durations.
+3. Validate exact trim and media export, rotation, color, HDR and audio sync before committing to desktop export behavior. Qualify AMD redistribution terms separately.
 
 The development targets remain 85% overall and 75% quiet/emotional recall at a 10% duration budget. Treat reviewed-window performance as a small-corpus diagnosis.
