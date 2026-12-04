@@ -12,6 +12,7 @@ from uuid import uuid4
 from stage0 import atomic_json
 from . import __main__ as cli
 from .engine import identify
+from . import editorial_project
 from .export_media import interval
 from .provider import model_snapshot
 from .storage import writer_lock
@@ -84,7 +85,8 @@ class Desktop:
         atomic_json(self.recents, [str(path), *recent][:24])
 
     def view(self, path, project):
-        result = dict(project, path=str(path), missing=not path_of(project["source"]).is_file())
+        editor = project.get("editor") or editorial_project.editor_state({"edits": project.get("edits", [])})
+        result = dict(project, path=str(path), missing=not path_of(project["source"]).is_file(), editor=editor)
         report = self.files(path) / "discovery.json"
         if report.exists():
             result["discovery"] = read(report)
@@ -106,10 +108,10 @@ class Desktop:
                 raise FileExistsError("Choose a new project file.")
             source = path_of(request["source"])
             info = self.probe(source)
-            digest, _ = identify(source, self.check)
+            digest, stamp = identify(source, self.check)
             thumbnail = self.invoke(*self.config(path), "preview", source, "--time", "0")
             project = {"version": 1, "source": str(source), "source_sha256": digest, "probe": info,
-                       "thumbnail": thumbnail["path"], "edits": [], "options": {}}
+                       "thumbnail": thumbnail["path"], "edits": [], "options": {}, "source_state": list(stamp)}
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("x", encoding="utf-8") as stream:
                 json.dump(project, stream, allow_nan=False)
@@ -117,9 +119,11 @@ class Desktop:
             project = self.project(path)
             if operation == "relink":
                 source = path_of(request["source"])
-                if identify(source, self.check)[0] != project["source_sha256"]:
+                digest, stamp = identify(source, self.check)
+                if digest != project["source_sha256"]:
                     raise ValueError("Choose the original video or an identical copy to preserve cached edits.")
                 project["source"] = str(source)
+                project["source_state"] = list(stamp)
                 atomic_json(path, project)
         self.remember(path)
         return self.view(path, project)
@@ -241,27 +245,50 @@ class Desktop:
             return self.job(op, path, project, request)
         if op == "analysis_status":
             return {"jobs": self.invoke(*base, "status")} if (self.files(path) / "analysis.sqlite3").exists() else {"jobs": []}
+        if op == "timeline_preview":
+            config_args = type("Args", (), {"media_config": base[1], "project": None})()
+            media_settings = cli.media_cli.configure(config_args)
+            return editorial_project.window(project, request, self.files(path), media_settings, self.check)
+        if op == "frame_step":
+            return editorial_project.step(project, request["position"], request.get("backward", False), self.check)
         if op in ("thumbnail", "proxy"):
             flags = ["--time", request.get("time", 0)] if op == "thumbnail" else [
                 "--proxy", "--start", request["start"], "--end", request["end"]]
             result = self.invoke(*base, "preview", source, "--video-stream", project["probe"]["video_stream"], *flags)
             return dict(result, _assets=[result["path"]])
         if op == "save_edits":
-            project["edits"] = request["edits"]
+            state = editorial_project.editor_state(request.get("editor", {"edits": request.get("edits", [])}),
+                                                    project["probe"].get("duration_s"))
+            project["editor"] = state
+            project["edits"] = state["edits"]
             atomic_json(path, project)
             return {}
+        if op == "feedback":
+            target = path_of(request["output"])
+            if target.suffix.lower() != ".json":
+                raise ValueError("Use a new .json file for evaluation records.")
+            project["editor"] = project.get("editor", {"edits": project.get("edits", [])})
+            files = self.files(path)
+            result = editorial_project.feedback(project, read(files / "discovery.json", {}), read(files / "visual.json", {}))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("x", encoding="utf-8") as stream:
+                json.dump(result, stream, indent=2, ensure_ascii=False, allow_nan=False)
+            return {"path": str(target), "count": len(result["decisions"])}
         if op == "export":
             destination = path_of(request["destination"])
             extension = request["extension"]
             if extension not in (".mp4", ".mkv", ".mov", ".webm", ".avi", ".ts"):
                 raise ValueError("Choose a supported export container.")
-            cuts = [interval(c["start_s"], c["end_s"]) for c in request["clips"]]
+            clips = request["clips"]
+            cuts = [interval(c["start_s"], c["end_s"]) for c in clips]
             groups = [cuts] if request.get("montage") else [[cut] for cut in cuts]
             unique = uuid4().hex[:8]
             plan = {"schema_version": 1, "source_sha256": project["source_sha256"],
                     "video_stream": project["probe"]["video_stream"], "profile": request["profile"],
-                    "items": [{"output": str(destination / f"clip-{unique}-{i+1:02}{extension}"), "clips": group}
-                              for i, group in enumerate(groups)]}
+                    "items": [{"output": str(destination / (editorial_project.output_name(
+                        request.get("template"), path.name[:-len(".vclip.json")],
+                        "montage" if request.get("montage") else clips[i].get("name"), i + 1, unique)
+                        + extension)), "clips": group} for i, group in enumerate(groups)]}
             plan_path = self.files(path) / "export-plan.json"
             atomic_json(plan_path, plan)
             job = self.invoke(*base, "export-enqueue", source, plan_path)

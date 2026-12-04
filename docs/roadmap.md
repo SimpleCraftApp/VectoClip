@@ -1,8 +1,8 @@
 # Roadmap
 
-## Stage 4 direction
+## Stage 4 outcome
 
-Build on the desktop worker contract and single-source timeline. Priorities include richer timeline navigation, faster candidate browsing, project recovery diagnostics, and broader playback verification across Windows decoder configurations. Continue independent editorial evaluation of candidate coverage before revisiting detector defaults. [Stage 3 report](stage-3-report.md)
+The single-source timeline now supports frame navigation, zoom, filmstrip previews, trimming, nondestructive edits and ordered montage. Editorial feedback can be saved locally for independent review. Stage 5 is the dedicated visual design pass. Wider playback testing, editorial studies and commercial redistribution remain separate milestones. [Stage 4 report](stage-4-report.md)
 
 ## Stage 1 outcome
 

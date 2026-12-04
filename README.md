@@ -15,6 +15,12 @@ Double-click `Launch VectoClip.vbs` in the repository root after building. In Se
 
 [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) · [Stage 3 report](docs/stage-3-report.md) · [Desktop architecture](docs/stage-3-desktop-architecture.md) · [Known issues](docs/stage-3-known-issues.md)
 
+## Editing workspace
+
+Zoom and scrub the source timeline, then edit a candidate or add a missing highlight manually. `I` and `O` set In and Out, `S` splits the active clip, the arrow keys step by source frames, and `[` and `]` move between clips. `Ctrl+Z` and `Ctrl+Shift+Z` undo and redo changes. Arrange selected clips in the montage sequence or export them as separate files.
+
+The launcher follows `CARGO_TARGET_DIR` if it is set in the Windows environment. A different drive can hold build outputs, model caches, preview media and exports. [Stage 4 report and checklist](docs/stage-4-report.md) · [Performance](docs/stage-4-performance.md) · [Known issues](docs/stage-4-known-issues.md)
+
 SimpleCraft's local-first Windows 11 x64 video highlight engine. The CLI retrieves timestamped candidates with CLIP and can optionally use Qwen3-VL to review short, ordered frame sequences. Analysis and ranking work without speech recognition.
 
 ## Windows setup
