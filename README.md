@@ -11,7 +11,7 @@ npm run build
 cargo build --locked --manifest-path src-tauri/Cargo.toml
 ```
 
-Double-click `Launch VectoClip.vbs` in the repository root after building. In Settings, select the inference environment and the two media executables, then save and check the runtime. The development executable expects this checkout to stay at the build path. Select independent storage folders in Settings for working on a second drive.
+Double-click `Launch VectoClip.vbs` in the repository root after building. In **Settings → AI and performance**, select the inference environment, FFmpeg, and FFprobe. Save, then check the runtime under **Diagnostics**. The development executable expects this checkout to stay at the build path. Choose independent working folders under **Storage**.
 
 [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) · [Stage 3 report](docs/stage-3-report.md) · [Desktop architecture](docs/stage-3-desktop-architecture.md) · [Known issues](docs/stage-3-known-issues.md)
 
@@ -20,6 +20,8 @@ Double-click `Launch VectoClip.vbs` in the repository root after building. In Se
 Zoom and scrub the source timeline, then edit a candidate or add a missing highlight manually. `I` and `O` set In and Out, `S` splits the active clip, the arrow keys step by source frames, and `[` and `]` move between clips. `Ctrl+Z` and `Ctrl+Shift+Z` undo and redo changes. Arrange selected clips in the montage sequence or export them as separate files.
 
 The launcher follows `CARGO_TARGET_DIR` if it is set in the Windows environment. A different drive can hold build outputs, model caches, preview media and exports. [Stage 4 report and checklist](docs/stage-4-report.md) · [Performance](docs/stage-4-performance.md) · [Known issues](docs/stage-4-known-issues.md)
+
+In the workspace, choose a discovery category or describe a moment in your own words. Use **Highlights** to browse results, **Clip** to compare and adjust boundaries, and **Montage** to order selected clips. Drag the dividers or focus one and use the arrow keys to resize a panel. [Stage 5 desktop redesign](docs/stage-5-report.md)
 
 SimpleCraft's local-first Windows 11 x64 video highlight engine. The CLI retrieves timestamped candidates with CLIP and can optionally use Qwen3-VL to review short, ordered frame sequences. Analysis and ranking work without speech recognition.
 

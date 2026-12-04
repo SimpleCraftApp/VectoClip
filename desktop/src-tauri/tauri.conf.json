@@ -2,7 +2,7 @@
   "$schema":"https://schema.tauri.app/config/2",
   "productName":"VectoClip","version":"0.3.0","identifier":"app.simplecraft.vectoclip",
   "build":{"beforeBuildCommand":"npm run build","frontendDist":"../dist"},
-  "app":{"windows":[{"label":"main","title":"VectoClip","width":1360,"height":860,"minWidth":860,"minHeight":610}],
+  "app":{"windows":[{"label":"main","title":"VectoClip","width":1360,"height":860,"minWidth":740,"minHeight":470}],
     "security":{"csp":"default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' asset: http://asset.localhost; media-src asset: http://asset.localhost; style-src 'self' 'unsafe-inline'","assetProtocol":{"enable":true,"scope":[]}}},
   "bundle":{"active":false}
 }
