@@ -20,3 +20,8 @@ __pycache__/
 *.sqlite3
 *.sqlite3-*
 *.sqlite3.lock
+# Desktop development artifacts
+/desktop/node_modules/
+/desktop/dist/
+/desktop/src-tauri/target/
+/desktop/src-tauri/gen/schemas/

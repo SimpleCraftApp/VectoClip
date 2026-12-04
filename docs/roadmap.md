@@ -1,5 +1,9 @@
 # Roadmap
 
+## Stage 4 direction
+
+Build on the desktop worker contract and single-source timeline. Priorities include richer timeline navigation, faster candidate browsing, project recovery diagnostics, and broader playback verification across Windows decoder configurations. Continue independent editorial evaluation of candidate coverage before revisiting detector defaults. [Stage 3 report](stage-3-report.md)
+
 ## Stage 1 outcome
 
 The CLI now streams and checkpoints visual analysis, stores reusable embeddings, supports four scoring ablations, and runs on CPU and native HIP. The longer video and interruption gates were verified on reference hardware. Lightweight temporal evidence improved precision on the small corpus, while recall stayed at 7 of 11. Audio changed the ranking without increasing recall. [Stage 1 report](stage-1-report.md) · [Accuracy details](stage-1-accuracy.md)
