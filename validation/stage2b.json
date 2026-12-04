@@ -1,0 +1,24 @@
+[
+  {
+    "title": "O Nēsan ni Matta Mimi-chan (2019), silent version",
+    "split": "fresh",
+    "file": "mimi.webm",
+    "annotations": "stage2b/mimi.json",
+    "sha256": "d1f584c45e8a2bcc96d65d148ae384e05df106917928f20525532969bd2955f4",
+    "author": "Hiwa Kouta",
+    "license": "CC BY 3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Hiwa_Kouta_-_O_N%C4%93san_ni_Matta_Mimi-chan_(2019)_(without_audio_variant).webm",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/8/84/Hiwa_Kouta_-_O_N%C4%93san_ni_Matta_Mimi-chan_%282019%29_%28without_audio_variant%29.webm"
+  },
+  {
+    "title": "Rim Light (2021)",
+    "split": "fresh",
+    "file": "rim.webm",
+    "annotations": "stage2b/rim.json",
+    "sha256": "f62d9da25601482da97c6a1fec370f6f147ff4b153f07c7ec5f735593eaac7e3",
+    "author": "Sophia Aguilera (Piuwpa)",
+    "license": "CC BY 3.0, verified original release per Commons",
+    "page": "https://commons.wikimedia.org/wiki/File:Sophia_Aguilera_-_Rim_Light_(2021).webm",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/8/81/Sophia_Aguilera_-_Rim_Light_%282021%29.webm"
+  }
+]

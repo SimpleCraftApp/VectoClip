@@ -10,6 +10,7 @@ import sys
 import av
 
 from .engine import analyze, rerank
+from . import context_cli
 from .handoff import extract
 from .media import SECOND
 from .provider import ClipProvider, MODELS, model_snapshot, restore_provider
@@ -87,6 +88,7 @@ def parameters():
     handoff.add_argument("destination", type=Path)
     handoff.add_argument("--max-frames", type=int, default=12)
     handoff.add_argument("--max-edge", type=int, default=512)
+    context_cli.arguments(commands)
     return parser.parse_args()
 
 
@@ -110,6 +112,9 @@ def validated_config(args):
 
 def main():
     args = parameters()
+    if args.command in context_cli.COMMANDS:
+        context_cli.execute(args, Control())
+        return
     if args.command == "download-model":
         print(model_snapshot(args.model, True)[0])
         return

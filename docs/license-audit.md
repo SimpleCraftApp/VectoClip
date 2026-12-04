@@ -40,3 +40,9 @@ The validation corpus exercises Theora, H.264, VP9 and AV1 video and Vorbis, AAC
 The optional Google `siglip2-base-patch16-224` checkpoint declares Apache-2.0. The Stage 2A lock pins immutable revision `75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2`, safetensors SHA-256, and preprocessing/tokenizer file hashes. Model weights stay in the local Hugging Face cache. Preserve the upstream model attribution, license and notices if redistributing it, and review applicable provenance requirements for the target market. The CLI uses the pinned Transformers, tokenizers, PyTorch, Pillow and PyAV stack without new runtime dependencies. [SigLIP 2 checkpoint](https://huggingface.co/google/siglip2-base-patch16-224)
 
 New corpus footage includes CC BY 3.0 and 4.0 works and sources marked as government or public-domain material. Keep artwork and source media outside the source distribution, and retain source-specific credit and usage conditions for any public excerpts. [Stage 2A provenance](../validation/stage2a.json) · [NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/) · [DVIDS copyright guidance](https://www.dvidshub.net/about/copyright)
+
+## Stage 2B additions
+
+Qwen declares Apache-2.0 for both Qwen3-VL Instruct checkpoints. Each lock records the immutable revision, safetensors hashes and processor/tokenizer file hashes. The model is downloaded directly from Hugging Face and loaded locally with the existing Transformers and PyTorch stack. Preserve Apache-2.0 license and notice material if distributing the checkpoints. Review the AMD binaries independently before redistribution. [Qwen3-VL 2B](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct) · [Qwen3-VL 4B](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct)
+
+The fresh evaluation includes two CC BY 3.0 shorts. The manifest records credits, original source pages and media hashes. Downloaded media and derived frames remain local. [Stage 2B provenance](../validation/stage2b.json)
