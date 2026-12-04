@@ -65,6 +65,24 @@ A `--weights` JSON file can override prompts, thresholds and feature weights by 
 
 For the Stage 0 baseline, run `stage0.py` or `benchmark.py` using the same verified model files.
 
+## Audio-assisted discovery and local review
+
+Fast CLIP remains the default. Collect audio separately from visual ranking when you want to test audio-assisted discovery. `discover` uses the saved report and SQLite project without loading Qwen or re-encoding the video.
+
+```powershell
+& $hip -m vectoclip --project runs/editorial.sqlite3 analyze runs/corpus/gran-dillama.webm --backend hip --precision fp16 --mode temporal --top 500 --collect-audio --output runs/editorial-visual.json
+& $python -m vectoclip --project runs/editorial.sqlite3 discover runs/editorial-visual.json --mode multimodal --audio-weight 0.5 --budget-seconds 20 --max-clips 6 --min-duration 2 --max-duration 10 --output runs/editorial.json
+& $python -m vectoclip review runs/editorial.json runs/corpus/gran-dillama.webm --output runs/editorial-review.html
+```
+
+- Use `--mode temporal` for visual, motion and scene evidence, or `--mode audio-score` to test audio scores without adding audio-only candidates. Audio score zero and unavailable audio leave the visual path usable. `--mode uniform` and `--mode scene` offer nonsemantic baselines.
+- Set an absolute cap with `--budget-seconds`, a percentage with `--budget-percent`, or supply neither to use the clip-count limit. `--sensitivity` adjusts independent proposal thresholds. The report stores the original ranked list, editable proposals and automatic picks separately.
+- Use `--before`, `--after`, `--no-scene-alignment`, `--no-onset-alignment`, `--no-continuation` and `--consolidate` to control refinement. `--no-refine` uses the original intervals. For a custom query, build the visual report with `--category custom --prompt`, then use `discover --category custom`.
+- Open the generated HTML file in a browser and choose the local source. Review automatic picks, browse editable or original candidates, mark missed events, and export decisions as JSON. The report operates locally. `--context-report` optionally adds advisory evidence from a matching automatic contextual run.
+- `--project`, output paths and benchmark `--media` or `--output-dir` accept absolute paths, including other drives. Set `HF_HOME` for the Hugging Face cache and `TEMP` and `TMP` for temporary work. Existing model caches can be reused directly. Review exports, media and databases remain outside Git.
+
+[Stage 2C report](docs/stage-2c-report.md) · [Accuracy and audio ablations](docs/stage-2c-accuracy.md) · [Windows benchmarks](docs/stage-2c-benchmarks.md)
+
 ## Local contextual analysis
 
 Use the HIP environment above for the measured reference configuration. Download the 4.26 GB Qwen3-VL 2B checkpoint once. The download checks SHA-256 for the weights and processor files. Contextual inference runs offline with an explicit backend and precision.

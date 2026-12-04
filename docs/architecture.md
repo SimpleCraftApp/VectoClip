@@ -1,5 +1,11 @@
 # Architecture
 
+## Stage 2C discovery and editable clips
+
+`analyze --collect-audio` adds the existing half-second acoustic cache without changing visual scores. The separate `discover` command reads a matching completed visual report in a read-only SQLite snapshot. It retains the full supplied CLIP pool and allocates bounded timeline buckets to motion, shot transitions, quiet motion drops and optional audio. Relative baselines and small windows suppress stable loudness. Event scores record acoustic activity and visual agreement and carry no speech transcription or sound-event class guarantees.
+
+The experimental selector accepts absolute or percentage duration, clip count, category, sensitivity and audio contribution. Optional matching Qwen output adds positive evidence to existing visual candidates. Refinement keeps the original proposal and inferred event as separate intervals, nudges legal boundaries near cues and cuts, and can join overlapping clips within the duration ceiling. The output exposes original ranks, editable intervals and automatic picks. The local HTML reviewer previews selected intervals from a user-chosen file and exports decisions as JSON without uploading the source.
+
 ## Stage 2B.1 advisory ranking
 
 The optional adaptive plan retains the full visual pool for export and derives a bounded VLM shortlist from cached temporal and category evidence. Source duration and scene count determine the review capacity, with a caller-set maximum. Increasing that maximum preserves the previously reviewed prefix. The visual report and source digest continue to identify the cache job.
