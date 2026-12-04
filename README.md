@@ -141,3 +141,21 @@ $report = Get-Content runs/highlights.json -Raw | ConvertFrom-Json
 ## Private repository baseline
 
 The `stage-0-complete` tag records the verified original Stage 0 commit. The initial private `main` was created from that same commit. Stage 1 verification runs locally.
+
+## Preview and export
+
+Put a reviewed FFmpeg and ffprobe pair on PATH or use a local `--media-config` file. The research build is supplied separately. The analysis and thumbnail commands can still use PyAV without that executable.
+
+```powershell
+& $python -m vectoclip media-probe runs/sample.mp4
+& $python -m vectoclip media-capabilities
+& $python -m vectoclip preview runs/sample.mp4 --time 2.2
+& $python -m vectoclip export runs/sample.mp4 runs/exports/clip.mp4 --start 2.2 --end 5.4
+& $python -m vectoclip media-validate runs/exports/clip.mp4
+```
+
+Use `--mode quick` for keyframe-aligned stream copy. Omit it for precise output. To request hardware use, specify `--provider amf` and `--codec h264`, `hevc` or `av1`. Unsupported configurations stop with a diagnostic unless you set `--fallback-cpu` or `--fallback-precise`. Use `preview --proxy --start START --end END` for on-demand playback media, and export from the original source.
+
+Use `clip-plan` with a Stage 2C discovery report for original, refined or manually edited cuts. Send the result to `export-enqueue`, run the returned job ID with `export-run`, and inspect it with `export-status`. Add `--montage` to the plan to combine clips in the given order. A canceled or interrupted batch resumes with `export-run JOB --resume`.
+
+[Stage 2D report](docs/stage-2d-report.md) · [Compatibility](docs/stage-2d-media-compatibility.md) · [Benchmarks](docs/stage-2d-export-benchmarks.md) · [Desktop and storage contract](docs/stage-2d-desktop-contract.md)

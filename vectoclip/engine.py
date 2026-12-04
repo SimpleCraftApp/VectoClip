@@ -8,7 +8,7 @@ import av
 
 from stage0 import atomic_json, peak_ram
 from .audio import analyze_audio
-from .media import analyze_video, probe, SECOND
+from .media import analyze_video, analysis_transform, probe, SECOND
 from .retrieval import rank_context
 from .scoring import rank
 from .storage import CacheError, json_string, key, read_checkpoint, resolve
@@ -117,6 +117,11 @@ def analyze(connection, source, config, provider, analyze_sound, ranking, output
     report("identify", 0, None)
     source_hash, initial = identify(source, check)
     config = dict(config, av=av.__version__, media_algorithm=2)
+    media = probe(source, config["video_stream"])
+    transform = analysis_transform(source, media["video_stream"], check)
+    if transform:
+        config["display_transform"] = transform
+        media["display_transform"] = transform
     job_id = key({"source": source_hash, "analysis": config, "provider": provider.signature})
     with connection:
         connection.execute("""INSERT INTO jobs(id,path,source,config,provider) VALUES (?, ?, ?, ?, ?)
@@ -126,6 +131,10 @@ def analyze(connection, source, config, provider, analyze_sound, ranking, output
     report("job", 0, None, job_id=job_id)
     for attempt in range(2):
         job = get_job(connection, job_id)
+        if (job["video_done"] and media["codec"] == "theora" and
+                "avcodec_send_packet()" in (json.loads(job["media"]).get("decode_failure") or "")):
+            invalidate(connection, job_id)
+            job = get_job(connection, job_id)
         set_state(connection, job_id, "running")
         run = {"video_cache_hit": bool(job["video_done"]), "audio_cache_hit": bool(job["audio_done"]),
                "resumed": bool(job["checkpoint"] and not job["video_done"]),
@@ -134,8 +143,7 @@ def analyze(connection, source, config, provider, analyze_sound, ranking, output
             samples_before = validated_checkpoint(connection, job)["samples"] if job["checkpoint"] else 0
             if not job["video_done"]:
                 began = perf_counter()
-                media = probe(source, config["video_stream"])
-                checkpoint_storage_s = analyze_video(connection, job_id, source, media, config,
+                checkpoint_storage_s = analyze_video(connection, job_id, source, dict(media), config,
                                                      provider, check, report, job["checkpoint"])
                 job = get_job(connection, job_id)
                 run.update(video_s=perf_counter() - began, checkpoint_storage_s=checkpoint_storage_s,

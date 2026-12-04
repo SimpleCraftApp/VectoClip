@@ -1,5 +1,13 @@
 # Architecture
 
+## Stage 2D media and export
+
+The analysis worker keeps PyAV decoding and the existing SQLite cache. Its display derivative applies right-angle rotation and bounded HDR conversion at analysis resolution, while SDR cache identities stay stable. Export uses an independent, replaceable FFmpeg/ffprobe backend so video encoders and driver options stay separate from HIP inference. Project time zero is the selected video stream's first display frame.
+
+The media commands probe track and color metadata, retrieve thumbnails, and encode optional proxies with a mapping back to the source clock. Exports read the original file. Quick mode copies selected compressed tracks and compares the first output image to the source keyframe. Precise mode decodes on the original clock and checks the decoded output before completing. A montage normalizes each same-source clip into an independently encoded FFV1/PCM intermediate, checks stream compatibility and then encodes the ordered sequence to the chosen profile.
+
+The export queue uses its own SQLite DB and short durable transactions. A worker lease prevents simultaneous runners while a separate CLI invocation can request cancellation. The encoder output is staged beside its destination. The worker stores the validated digest before publishing without replacement and can reconcile a crash in the publication window. Resume preserves completed items and reruns an unfinished render from its interval start. The future shell can use the [desktop worker contract](stage-2d-desktop-contract.md).
+
 ## Stage 2C discovery and editable clips
 
 `analyze --collect-audio` adds the existing half-second acoustic cache without changing visual scores. The separate `discover` command reads a matching completed visual report in a read-only SQLite snapshot. It retains the full supplied CLIP pool and allocates bounded timeline buckets to motion, shot transitions, quiet motion drops and optional audio. Relative baselines and small windows suppress stable loudness. Event scores record acoustic activity and visual agreement and carry no speech transcription or sound-event class guarantees.
@@ -38,7 +46,7 @@ Candidate handoff version 1 keeps the exact anchor PTS, a proposed clip, the wit
 
 The executable is `python -m vectoclip`. `media` probes the chosen video stream, reads display-order frames and stores exact source PTS and rational time bases, plus normalized integer microseconds. The first usable video frame defines project zero. Audio uses that same origin, including stream offsets. VFR sampling follows timestamps and final frame duration uses frame metadata or the last timestamp delta.
 
-The decoder retains its codec reorder state and the engine retains one thumbnail and a fixed batch of small images. A reusable scaler produces tiny luma frames for cuts and motion. A second scaler turns selected frames directly into analysis-size RGB. Mainstream compressed streams still reconstruct at encoded resolution in the decoder. Select a lower-resolution stream or supply lightweight media to reduce actual decode cost. Rotation, HDR tone mapping and automatic proxy-to-original mapping remain future work.
+The decoder retains its codec reorder state and the engine retains one thumbnail and a fixed batch of small images. A reusable scaler produces tiny luma frames for cuts and motion. A second scaler turns selected frames directly into analysis-size RGB. Mainstream compressed streams still reconstruct at encoded resolution in the decoder. Select a lower-resolution stream to reduce actual decode cost. Stage 2D adds rotation and HDR conversion for analysis images and a source-clock mapping for optional playback proxies.
 
 `provider` lazily initializes the pinned CLIP checkpoint and declares its preprocessing/runtime identity. Visual vectors are normalized on the requested device, synchronized and stored as checksummed FP32 arrays in SQLite. Reused text vectors are keyed by exact prompt and provider. Positive and negative prompt ensembles are evaluated independently. Search uses a three-frame neighborhood and streams candidates into a disk-backed SQLite sort. A capped result list performs overlap suppression. There is no unbounded frame list or pending queue.
 

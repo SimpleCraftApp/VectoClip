@@ -9,6 +9,7 @@ import av
 
 from stage0 import atomic_json, digest
 from .engine import assert_unchanged, identify
+from .imaging import analysis_frame
 from .media import DecodeHealth, SECOND, timestamp
 from .storage import key
 
@@ -82,11 +83,8 @@ def extract(report, candidate_id, source, target, max_frames, max_edge, check, *
                         break
                     if time < next_time or time <= last:
                         continue
-                    ratio = min(1., max_edge / max(frame.width, frame.height))
-                    rgb = scale.reformat(frame, width=max(1, round(frame.width * ratio)),
-                                         height=max(1, round(frame.height * ratio)), format="rgb24")
                     name = f"frame-{len(frames) + 1:02}.jpg"
-                    rgb.to_image().save(staging / name, quality=88)
+                    analysis_frame(frame, max_edge, scale).save(staging / name, quality=88)
                     row = {"file": name, "timestamp_s": time / SECOND,
                            "source_pts": frame.pts, "source_time_base": str(frame.time_base)}
                     if identified is not None:
